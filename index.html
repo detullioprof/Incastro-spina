@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Incastro a spina</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+        .quiz-card {
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+            touch-action: manipulation;
+        }
+        .quiz-card:hover {
+            transform: translateY(-2px);
+        }
+        .quiz-card.selected-swap {
+            ring: 3px solid #f59e0b;
+            box-shadow: 0 0 0 3px #f59e0b, 0 10px 20px -5px rgba(0, 0, 0, 0.4);
+            transform: scale(1.02);
+        }
+        .quiz-card.dragging {
+            opacity: 0.55;
+            transform: scale(0.97);
+        }
+        .step-btn {
+            transition: all 0.18s ease;
+        }
+        .step-btn:hover {
+            transform: translateY(-1px);
+        }
+        .step-btn.active {
+            background: linear-gradient(135deg, #d97706, #b45309);
+            color: #ffffff;
+            border-color: #fbbf24;
+            box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SCHERMATA INIZIALE: QUIZ A ORDINAMENTO DELLE FASI -->
+    <div id="quiz-screen" class="fixed inset-0 z-50 flex flex-col justify-between p-3 sm:p-5 bg-slate-950/95 overflow-y-auto">
+        <div class="max-w-7xl w-full mx-auto flex flex-col gap-3 my-auto">
+            <!-- Intestazione Quiz -->
+            <div class="text-center space-y-1">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs sm:text-sm font-semibold">
+                    <span>Laboratorio Tecnologico • Falegnameria</span>
+                </div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Incastro a spina</h1>
+                <p class="text-slate-300 text-sm sm:text-base max-w-3xl mx-auto">
+                    Riordina correttamente le <strong>8 fasi operative</strong> per realizzare una giunzione a spina su listello di legno (4x2 cm).
+                    <span class="text-amber-300 font-medium">Trascina i riquadri</span> oppure <span class="text-amber-300 font-medium">tocca due riquadri</span> per scambiarli di posto.
+                </p>
+            </div>
+
+            <!-- Griglia 4x2 dei riquadri ordinabili -->
+            <div id="quiz-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full">
+                <!-- Generato dinamicamente via JS -->
+            </div>
+
+            <!-- Barra Feedback e Pulsante Verifica -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                <div id="quiz-feedback" class="text-sm sm:text-base font-medium text-slate-300 text-center sm:text-left min-h-[24px]">
+                    Posiziona le fasi dalla n° 1 alla n° 8, poi premi <strong>Verifica</strong>.
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                    <button id="btn-shuffle" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-sm transition cursor-pointer">
+                        Mescola
+                    </button>
+                    <button id="btn-verify" type="button" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-base shadow-lg shadow-emerald-950/50 transition cursor-pointer">
+                        Verifica
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCENA 3D INTERATTIVA (VISIBILE DOPO IL SUPERAMENTO DEL QUIZ) -->
+    <div id="app-screen" class="hidden fixed inset-0 w-full h-full">
+        <div id="canvas-container"></div>
+
+        <!-- Barra Superiore -->
+        <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center gap-3 shadow-xl">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 font-extrabold text-lg">
+                    🪵
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold text-white leading-tight">Incastro a spina</h1>
+                    <p class="text-xs text-slate-300">Listello in legno 4 cm × 2 cm • Vista 3D Isometrica</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 pointer-events-auto">
+                <button id="btn-xray" type="button" class="glass-panel hover:bg-slate-800/90 text-slate-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg transition cursor-pointer">
+                    <span id="xray-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+                    <span>Vista Raggi X</span>
+                </button>
+                <button id="btn-reset-cam" type="button" class="glass-panel hover:bg-slate-800/90 text-slate-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
+                    Vista Isometrica
+                </button>
+                <button id="btn-replay-step" type="button" class="glass-panel hover:bg-slate-800/90 text-amber-300 border-amber-500/40 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
+                    ↻ Ripeti Fase
+                </button>
+            </div>
+        </header>
+
+        <!-- Riquadro Descrizione Fase Corrente -->
+        <div class="fixed top-20 left-3 z-20 max-w-sm pointer-events-none">
+            <div class="glass-panel rounded-2xl p-4 shadow-xl pointer-events-auto">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span id="phase-badge" class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                        Fase 1 di 8
+                    </span>
+                    <span class="text-[11px] text-slate-400">Trascina: Ruota • Rotella: Zoom</span>
+                </div>
+                <h2 id="phase-title" class="text-base sm:text-lg font-bold text-white mb-1">Tracciatura delle due X</h2>
+                <p id="phase-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Si tracciano due X dai vertici della testa del listello fino ai punti medi dei lati lunghi per individuare con precisione i due centri di foratura.
+                </p>
+            </div>
+        </div>
+
+        <!-- Pulsantiera Fasi in Basso -->
+        <footer class="fixed bottom-3 left-3 right-3 z-20 pointer-events-none">
+            <div class="max-w-6xl mx-auto glass-panel rounded-2xl p-2.5 shadow-2xl pointer-events-auto">
+                <div id="steps-bar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
+                    <!-- Bottoni generati via JS -->
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // =========================================================================
+        // DATI DELLE 8 FASI OPERATIVE (SENZA RIFERIMENTI A SPECIE LEGNOSE SPECIFICHE)
+        // =========================================================================
+        const PHASES = [
+            {
+                id: 1,
+                shortTitle: "1. Traccia le X",
+                title: "Tracciatura delle due X",
+                quizText: "Traccio due X con la matita partendo dai vertici della superficie del listello fino ai punti medi dei lati lunghi, individuo i centri di foratura.",
+                desc: "Con la matita si tracciano due X dai vertici fino ai punti medi dei lati lunghi (4 cm : 2 = 2 cm), trovando i due centri di foratura.",
+                pastelBg: "bg-amber-100 border-amber-300 text-slate-900"
+            },
+            {
+                id: 2,
+                shortTitle: "2. Posiziona Dima",
+                title: "Posizionamento della dima",
+                quizText: "Posiziono e serro una dima per garantire che i fori risultino perfettamente perpendicolari.",
+                desc: "La dima viene allineata sulle X e bloccata sulla testa del listello per guidare la punta perfettamente a 90°.",
+                pastelBg: "bg-sky-100 border-sky-300 text-slate-900"
+            },
+            {
+                id: 3,
+                shortTitle: "3. Fora 1° Pezzo",
+                title: "Foratura e trucioli sul 1° listello",
+                quizText: "Pratico i due fori perpendicolari con la punta elicoidale da legno attraverso le boccole della dima.",
+                desc: "La punta elicoidale da legno scende nelle boccole creando trucioli intorno all'imbocco; i fori restano visibili al ritiro della punta.",
+                pastelBg: "bg-emerald-100 border-emerald-300 text-slate-900"
+            },
+            {
+                id: 4,
+                shortTitle: "4. Inserisci Marcatori",
+                title: "Inserimento dei marcatori",
+                quizText: "Rimuovo la dima, pulisco i trucioli e inserisco nei due fori appena realizzati i marcatori metallici con punta centrale conica.",
+                desc: "Nei due fori del primo listello vengono inseriti i marcatori metallici dotati di punta conica sporgente.",
+                pastelBg: "bg-purple-100 border-purple-300 text-slate-900"
+            },
+            {
+                id: 5,
+                shortTitle: "5. Segna 2° Pezzo",
+                title: "Trasferimento dei centri sull'altro pezzo",
+                quizText: "Accosto e premo il secondo listello di legno contro le punte dei marcatori.",
+                desc: "Premendo il secondo listello contro i marcatori, le punte coniche incidono i due punti di centraggio esatti sull'altra superficie.",
+                pastelBg: "bg-rose-100 border-rose-300 text-slate-900"
+            },
+            {
+                id: 6,
+                shortTitle: "6. Fora 2° Pezzo",
+                title: "Foratura del secondo listello",
+                quizText: "Posiziono la dima sui segni impressi sul secondo listello e pratico i due fori con la punta elicoidale da legno.",
+                desc: "Sul secondo listello si posiziona la dima e si eseguono i due fori.",
+                pastelBg: "bg-teal-100 border-teal-300 text-slate-900"
+            },
+            {
+                id: 7,
+                shortTitle: "7. Spine e Colla",
+                title: "Colla vinilica e inserimento spine",
+                quizText: "Applico la colla vinilica nei fori e sulle spine di legno, quindi inserisco le due spine nei fori.",
+                desc: "Si applica la colla vinilica nei fori e si inseriscono a fondo le due spine di legno scanalate.",
+                pastelBg: "bg-orange-100 border-orange-300 text-slate-900"
+            },
+            {
+                id: 8,
+                shortTitle: "8. Incastro Finale",
+                title: "Incastro definitivo dei due listelli",
+                quizText: "Applico la colla vinilica nei fori del secondo listello e unisco i due elementi a pressione fino al completo incastro.",
+                desc: "I due listelli vengono accoppiati e pressati lungo le spine fino al perfetto combaciamento delle superfici.",
+                pastelBg: "bg-indigo-100 border-indigo-300 text-slate-900"
+            }
+        ];
+
+        // =========================================================================
+        // LOGICA QUIZ A ORDINAMENTO (DRAG & DROP + SCAMBIO AL TOCCO)
+        // =========================================================================
+        let currentOrder = [];
+        let selectedTouchIndex = null;
+        let draggedIndex = null;
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            // Evita che esca già ordinato al 100%
+            if (copy.every((item, idx) => item.id === idx + 1)) {
+                [copy[0], copy[1]] = [copy[1], copy[0]];
+            }
+            return copy;
+        }
+
+        function renderQuizGrid(validationResult = null) {
+            const grid = document.getElementById('quiz-grid');
+            grid.innerHTML = '';
+
+            currentOrder.forEach((phase, index) => {
+                const card = document.createElement('div');
+                let statusBadge = '';
+                let extraClasses = '';
+
+                if (validationResult) {
+                    if (validationResult[index]) {
+                        extraClasses = ' ring-4 ring-emerald-500';
+                        statusBadge = '<span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-bold">✓ Corretta</span>';
+                    } else {
+                        extraClasses = ' ring-4 ring-rose-500';
+                        statusBadge = '<span class="px-2 py-0.5 rounded-md bg-rose-600 text-white text-xs font-bold">✕ Fuori posto</span>';
+                    }
+                }
+
+                if (selectedTouchIndex === index) {
+                    extraClasses += ' selected-swap';
+                }
+
+                card.className = `quiz-card min-w-[200px] min-h-[185px] sm:min-h-[210px] rounded-2xl border-2 p-3.5 flex flex-col justify-between shadow-md cursor-pointer ${phase.pastelBg} ${extraClasses}`;
+                card.draggable = true;
+                card.dataset.index = index;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-900/15">
+                        <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 text-white font-extrabold text-sm">
+                            ${index + 1}
+                        </span>
+                        <div class="flex items-center gap-1">
+                            ${statusBadge}
+                            <span class="text-slate-600 text-xs font-bold px-1.5 py-0.5 rounded bg-white/60">⋮⋮</span>
+                        </div>
+                    </div>
+                    <p class="text-[16.5px] sm:text-[18px] leading-snug font-semibold text-slate-900 my-auto py-2">
+                        ${phase.quizText}
+                    </p>
+                    <div class="flex items-center justify-between pt-1 text-xs font-semibold text-slate-700/80">
+                        <span>${selectedTouchIndex === index ? 'Tocca un altro box...' : 'Tocca o trascina'}</span>
+                        <div class="flex gap-1">
+                            <button type="button" class="move-left px-2 py-1 rounded bg-white/75 hover:bg-white text-slate-900 font-bold" title="Sposta prima">◀</button>
+                            <button type="button" class="move-right px-2 py-1 rounded bg-white/75 hover:bg-white text-slate-900 font-bold" title="Sposta dopo">▶</button>
+                        </div>
+                    </div>
+                `;
+
+                // Pulsanti rapidi ◀ / ▶
+                card.querySelector('.move-left').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (index > 0) {
+                        swapCards(index, index - 1);
+                    }
+                });
+                card.querySelector('.move-right').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (index < currentOrder.length - 1) {
+                        swapCards(index, index + 1);
+                    }
+                });
+
+                // Scambio al tocco / click
+                card.addEventListener('click', () => {
+                    if (selectedTouchIndex === null) {
+                        selectedTouchIndex = index;
+                        renderQuizGrid();
+                    } else if (selectedTouchIndex === index) {
+                        selectedTouchIndex = null;
+                        renderQuizGrid();
+                    } else {
+                        const from = selectedTouchIndex;
+                        selectedTouchIndex = null;
+                        swapCards(from, index);
+                    }
+                });
+
+                // Drag & Drop HTML5
+                card.addEventListener('dragstart', (e) => {
+                    draggedIndex = index;
+                    card.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                    draggedIndex = null;
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                });
+
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    if (draggedIndex !== null && draggedIndex !== index) {
+                        selectedTouchIndex = null;
+                        swapCards(draggedIndex, index);
+                    }
+                });
+
+                grid.appendChild(card);
+            });
+        }
+
+        function swapCards(idxA, idxB) {
+            [currentOrder[idxA], currentOrder[idxB]] = [currentOrder[idxB], currentOrder[idxA]];
+            renderQuizGrid();
+        }
+
+        document.getElementById('btn-shuffle').addEventListener('click', () => {
+            selectedTouchIndex = null;
+            currentOrder = shuffleArray(PHASES);
+            document.getElementById('quiz-feedback').innerHTML = 'Sequenza mescolata. Riordina le fasi e premi <strong>Verifica</strong>.';
+            renderQuizGrid();
+        });
+
+        document.getElementById('btn-verify').addEventListener('click', () => {
+            selectedTouchIndex = null;
+            const results = currentOrder.map((phase, idx) => phase.id === idx + 1);
+            const correctCount = results.filter(Boolean).length;
+            const feedbackEl = document.getElementById('quiz-feedback');
+
+            renderQuizGrid(results);
+
+            if (correctCount === PHASES.length) {
+                feedbackEl.innerHTML = '<span class="text-emerald-400 font-bold">Ottimo lavoro! Tutte le 8 fasi sono nell\'ordine corretto. Avvio dell\'animazione 3D...</span>';
+                setTimeout(() => {
+                    document.getElementById('quiz-screen').classList.add('hidden');
+                    document.getElementById('app-screen').classList.remove('hidden');
+                    initThreeScene();
+                }, 850);
+            } else {
+                feedbackEl.innerHTML = `<span class="text-rose-400 font-bold">Hai posizionato correttamente ${correctCount} fasi su 8.</span> <span class="text-slate-300">Correggi i riquadri bordati in rosso e riprova!</span>`;
+            }
+        });
+
+        // Avvio iniziale del quiz
+        currentOrder = shuffleArray(PHASES);
+        renderQuizGrid();
+
+        // =========================================================================
+        // MOTORE 3D THREE.JS (ISOMETRICO CON CONTROLLO CAMERA E 8 FASI)
+        // =========================================================================
+        let scene, camera, renderer;
+        let isSceneInitialized = false;
+        let currentPhase = 1;
+        let phaseStartTime = 0;
+        let isXray = false;
+
+        // Costanti geometriche in centimetri (1 unità Three.js = 1 cm)
+        const PIECE_W = 4.0;   // 4 cm
+        const PIECE_D = 2.0;   // 2 cm
+        const PIECE_H = 7.0;   // 7 cm altezza listello
+        const HOLE_OFFSET_X = 1.0; // Centri a X = -1 cm e +1 cm
+        const HOLE_RADIUS = 0.4;   // Spina Ø 8 mm (raggio 0.4 cm)
+        const HOLE_DEPTH = 1.6;    // Profondità foro 1.6 cm
+
+        // Gruppi e Mesh della scena
+        let piece1Group, piece2Group;
+        let piece1Materials = [], piece2Materials = [];
+        let jigGroup, jigMaterials = [];
+        let pencilGroup;
+        let xLinesGroup, xLineMeshes = [];
+        let drillBitGroup;
+        let chipsGroup1, chipsGroup2;
+        let holes1Group, holes2Group;
+        let markersGroup;
+        let centerMarks2Group;
+        let dowelsGroup;
+        let glue1Group, glue2Group;
+
+        // Controlli orbitali manuali (fluido e compatibile touch + mouse)
+        let camSpherical = {
+            radius: 17.5,
+            theta: Math.PI / 4,      // 45° isometrico
+            phi: Math.PI / 3.1,      // Inclinazione dall'alto
+            target: new THREE.Vector3(0, 3.2, 0)
+        };
+        let isDraggingCam = false;
+        let isPanningCam = false;
+        let prevPointer = { x: 0, y: 0 };
+
+        /**
+         * Genera una texture procedurale realistica delle venature del legno
+         */
+        function createWoodTexture(isEndGrain = false) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // Base calda del legno chiaro
+            ctx.fillStyle = isEndGrain ? '#deb887' : '#e3be8f';
+            ctx.fillRect(0, 0, 512, 512);
+
+            if (isEndGrain) {
+                // Anelli di crescita sulla testa del listello
+                const cx = 256;
+                const cy = 620;
+                for (let r = 80; r < 680; r += 11) {
+                    ctx.beginPath();
+                    for (let a = Math.PI * 1.1; a <= Math.PI * 1.9; a += 0.03) {
+                        const wobble = Math.sin(a * 9 + r * 0.05) * 4;
+                        const px = cx + Math.cos(a) * (r + wobble);
+                        const py = cy + Math.sin(a) * (r + wobble) * 0.72;
+                        if (a === Math.PI * 1.1) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.strokeStyle = (r % 22 === 0) ? 'rgba(139, 90, 43, 0.34)' : 'rgba(160, 108, 56, 0.22)';
+                    ctx.lineWidth = 2.4;
+                    ctx.stroke();
+                }
+            } else {
+                // Venature longitudinali
+                for (let x = 0; x < 512; x += 3) {
+                    const wave = Math.sin(x * 0.045) * 10;
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    for (let y = 0; y <= 512; y += 32) {
+                        const offset = Math.sin(y * 0.015 + x * 0.06) * 5 + wave * 0.3;
+                        ctx.lineTo(x + offset, y);
+                    }
+                    const tone = Math.sin(x * 0.08);
+                    ctx.strokeStyle = tone > 0.3
+                        ? 'rgba(146, 94, 46, 0.26)'
+                        : 'rgba(185, 132, 78, 0.16)';
+                    ctx.lineWidth = 1.8;
+                    ctx.stroke();
+                }
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = THREE.RepeatWrapping;
+            texture.wrapT = THREE.RepeatWrapping;
+            return texture;
+        }
+
+        function initThreeScene() {
+            if (isSceneInitialized) return;
+            isSceneInitialized = true;
+
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+
+            camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 200);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Luci
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.62);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.92);
+            dirLight.position.set(12, 22, 14);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 55;
+            const d = 14;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+            fillLight.position.set(-12, 8, -10);
+            scene.add(fillLight);
+
+            // Piano banco da lavoro e griglia millimetrata
+            const benchGeo = new THREE.PlaneGeometry(42, 42);
+            const benchMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+            const bench = new THREE.Mesh(benchGeo, benchMat);
+            bench.rotation.x = -Math.PI / 2;
+            bench.receiveShadow = true;
+            scene.add(bench);
+
+            const gridHelper = new THREE.GridHelper(28, 28, 0x475569, 0x334155);
+            gridHelper.position.y = 0.01;
+            scene.add(gridHelper);
+
+            buildSceneObjects();
+            buildStepsButtons();
+            setupCameraControls(container);
+
+            window.addEventListener('resize', onWindowResize);
+            setPhase(1);
+            animate();
+        }
+
+        function buildSceneObjects() {
+            const sideTex = createWoodTexture(false);
+            const endTex = createWoodTexture(true);
+
+            function createWoodBoxMaterials() {
+                const sideMat = new THREE.MeshStandardMaterial({
+                    map: sideTex,
+                    roughness: 0.62,
+                    metalness: 0.04,
+                    transparent: true,
+                    opacity: 1.0
+                });
+                const endMat = new THREE.MeshStandardMaterial({
+                    map: endTex,
+                    roughness: 0.66,
+                    metalness: 0.04,
+                    transparent: true,
+                    opacity: 1.0
+                });
+                // Ordine facce BoxGeometry: +X, -X, +Y (testa), -Y (base), +Z, -Z
+                return [sideMat, sideMat.clone(), endMat, endMat.clone(), sideMat.clone(), sideMat.clone()];
+            }
+
+            // 1. PRIMO LISTELLO (4 cm x 2 cm x 7 cm)
+            piece1Group = new THREE.Group();
+            piece1Materials = createWoodBoxMaterials();
+            const piece1Mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(PIECE_W, PIECE_H, PIECE_D),
+                piece1Materials
+            );
+            piece1Mesh.position.y = PIECE_H / 2;
+            piece1Mesh.castShadow = true;
+            piece1Mesh.receiveShadow = true;
+            piece1Group.add(piece1Mesh);
+
+            // Fori 1° listello (compaiono solo durante risalita punta)
+            holes1Group = new THREE.Group();
+            const holeInteriorMat = new THREE.MeshStandardMaterial({ color: 0x2b180a, roughness: 0.95 });
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const holeRim = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS, HOLE_RADIUS, 0.04, 24),
+                    holeInteriorMat
+                );
+                holeRim.position.set(hx, PIECE_H + 0.005, 0);
+
+                const holeShaft = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 0.96, HOLE_RADIUS * 0.96, HOLE_DEPTH, 24),
+                    new THREE.MeshBasicMaterial({ color: 0x1e1005, transparent: true, opacity: 0.85 })
+                );
+                holeShaft.position.set(hx, PIECE_H - HOLE_DEPTH / 2, 0);
+                holes1Group.add(holeRim, holeShaft);
+            });
+            holes1Group.visible = false;
+            piece1Group.add(holes1Group);
+
+            // Trucioli 1° listello
+            chipsGroup1 = createWoodChipsCluster();
+            chipsGroup1.position.y = PIECE_H + 0.02;
+            chipsGroup1.visible = false;
+            piece1Group.add(chipsGroup1);
+
+            // Marcatori metallici
+            markersGroup = new THREE.Group();
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.22 });
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const mGroup = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.CylinderGeometry(HOLE_RADIUS * 0.95, HOLE_RADIUS * 0.95, 0.9, 20), metalMat);
+                const collar = new THREE.Mesh(new THREE.CylinderGeometry(HOLE_RADIUS * 1.15, HOLE_RADIUS * 1.15, 0.12, 20), metalMat);
+                collar.position.y = 0.45;
+                const tip = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.34, 16), metalMat);
+                tip.position.y = 0.68;
+                mGroup.add(body, collar, tip);
+                mGroup.position.set(hx, PIECE_H - 0.42, 0);
+                markersGroup.add(mGroup);
+            });
+            markersGroup.visible = false;
+            piece1Group.add(markersGroup);
+
+            // Colla vinilica nel 1° listello
+            glue1Group = createGlueBlobs(PIECE_H + 0.02);
+            glue1Group.visible = false;
+            piece1Group.add(glue1Group);
+
+            scene.add(piece1Group);
+
+            // 2. SECONDO LISTELLO (4 cm x 2 cm x 7 cm)
+            piece2Group = new THREE.Group();
+            piece2Materials = createWoodBoxMaterials();
+            const piece2Mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(PIECE_W, PIECE_H, PIECE_D),
+                piece2Materials
+            );
+            piece2Mesh.position.y = PIECE_H / 2;
+            piece2Mesh.castShadow = true;
+            piece2Mesh.receiveShadow = true;
+            piece2Group.add(piece2Mesh);
+
+            // Segni puntiformi impressi dai marcatori sulla faccia inferiore del 2° listello (Y = 0)
+            centerMarks2Group = new THREE.Group();
+            const markMat = new THREE.MeshBasicMaterial({ color: 0x7c2d12 });
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.02, 0.04, 16), markMat);
+                dot.position.set(hx, -0.01, 0);
+                const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 24), markMat);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.set(hx, -0.012, 0);
+                centerMarks2Group.add(dot, ring);
+            });
+            centerMarks2Group.visible = false;
+            piece2Group.add(centerMarks2Group);
+
+            // Fori 2° listello (sulla faccia inferiore Y = 0)
+            holes2Group = new THREE.Group();
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const holeRim = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS, HOLE_RADIUS, 0.04, 24),
+                    holeInteriorMat
+                );
+                holeRim.position.set(hx, -0.005, 0);
+
+                const holeShaft = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 0.96, HOLE_RADIUS * 0.96, HOLE_DEPTH, 24),
+                    new THREE.MeshBasicMaterial({ color: 0x1e1005, transparent: true, opacity: 0.85 })
+                );
+                holeShaft.position.set(hx, HOLE_DEPTH / 2, 0);
+                holes2Group.add(holeRim, holeShaft);
+            });
+            holes2Group.visible = false;
+            piece2Group.add(holes2Group);
+
+            // Trucioli 2° listello
+            chipsGroup2 = createWoodChipsCluster();
+            chipsGroup2.position.y = PIECE_H + 0.02;
+            chipsGroup2.visible = false;
+            piece2Group.add(chipsGroup2);
+
+            // Colla vinilica 2° listello
+            glue2Group = createGlueBlobs(-0.02);
+            glue2Group.visible = false;
+            piece2Group.add(glue2Group);
+
+            piece2Group.visible = false;
+            scene.add(piece2Group);
+
+            // 3. LE DUE X TRACCIATE DAI VERTICI AI PUNTI MEDI DEI LATI LUNGHI
+            xLinesGroup = new THREE.Group();
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+            // Diagonali dai 4 vertici (±2, ±1) ai punti medi dei lati lunghi (0, ±1)
+            const diagonals = [
+                { start: new THREE.Vector3(-2.0, PIECE_H + 0.015, -1.0), end: new THREE.Vector3(0.0, PIECE_H + 0.015, 1.0) },
+                { start: new THREE.Vector3(-2.0, PIECE_H + 0.015,  1.0), end: new THREE.Vector3(0.0, PIECE_H + 0.015, -1.0) },
+                { start: new THREE.Vector3( 0.0, PIECE_H + 0.015, -1.0), end: new THREE.Vector3(2.0, PIECE_H + 0.015, 1.0) },
+                { start: new THREE.Vector3( 0.0, PIECE_H + 0.015,  1.0), end: new THREE.Vector3(2.0, PIECE_H + 0.015, -1.0) }
+            ];
+
+            xLineMeshes = diagonals.map(diag => {
+                const dir = new THREE.Vector3().subVectors(diag.end, diag.start);
+                const fullLen = dir.length();
+                const angle = Math.atan2(dir.x, dir.z);
+
+                const geo = new THREE.BoxGeometry(0.055, 0.012, 1.0);
+                // Sposta il pivot all'estremità iniziale (z = 0..1)
+                geo.translate(0, 0, 0.5);
+                const mesh = new THREE.Mesh(geo, lineMat);
+                mesh.position.copy(diag.start);
+                mesh.rotation.y = angle;
+                mesh.scale.z = 0.001;
+                mesh.userData = { start: diag.start, end: diag.end, fullLen };
+                xLinesGroup.add(mesh);
+                return mesh;
+            });
+            piece1Group.add(xLinesGroup);
+
+            // Matita da falegname
+            pencilGroup = new THREE.Group();
+            const pencilBody = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.14, 2.8, 6),
+                new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4 })
+            );
+            pencilBody.position.y = 1.65;
+            const pencilWoodCone = new THREE.Mesh(
+                new THREE.ConeGeometry(0.14, 0.35, 12),
+                new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.7 })
+            );
+            pencilWoodCone.rotation.x = Math.PI;
+            pencilWoodCone.position.y = 0.18;
+            const pencilLead = new THREE.Mesh(
+                new THREE.ConeGeometry(0.05, 0.12, 12),
+                new THREE.MeshBasicMaterial({ color: 0x0f172a })
+            );
+            pencilLead.rotation.x = Math.PI;
+            pencilLead.position.y = 0.05;
+            pencilGroup.add(pencilBody, pencilWoodCone, pencilLead);
+            pencilGroup.rotation.z = -0.28;
+            pencilGroup.rotation.x = 0.18;
+            pencilGroup.visible = false;
+            scene.add(pencilGroup);
+
+            // 4. DIMA DI FORATURA AUTOCENTRANTE (CON BOCCOLE D'ACCIAIO)
+            jigGroup = new THREE.Group();
+            const jigBodyMat = new THREE.MeshStandardMaterial({
+                color: 0x2563eb,
+                roughness: 0.32,
+                metalness: 0.35,
+                transparent: true,
+                opacity: 1.0
+            });
+            const jigBushingMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                roughness: 0.2,
+                metalness: 0.88,
+                transparent: true,
+                opacity: 1.0
+            });
+            jigMaterials = [jigBodyMat, jigBushingMat];
+
+            // Blocco superiore guida-punta
+            const topBlock = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.1, 2.5), jigBodyMat);
+            topBlock.position.y = 0.55;
+            topBlock.castShadow = true;
+
+            // Guance laterali di autocentraggio che abbracciano il listello da 2 cm
+            const cheekFront = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 0.25), jigBodyMat);
+            cheekFront.position.set(0, -0.45, PIECE_D / 2 + 0.125);
+            const cheekBack = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 0.25), jigBodyMat);
+            cheekBack.position.set(0, -0.45, -(PIECE_D / 2 + 0.125));
+
+            jigGroup.add(topBlock, cheekFront, cheekBack);
+
+            // Due boccole di acciaio temprato a X = -1 e X = +1
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const bushing = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS + 0.16, HOLE_RADIUS + 0.16, 1.16, 24),
+                    jigBushingMat
+                );
+                bushing.position.set(hx, 0.55, 0);
+
+                const bore = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 1.02, HOLE_RADIUS * 1.02, 1.18, 24),
+                    new THREE.MeshBasicMaterial({ color: 0x0f172a })
+                );
+                bore.position.set(hx, 0.55, 0);
+                jigGroup.add(bushing, bore);
+            });
+            jigGroup.visible = false;
+            scene.add(jigGroup);
+
+            // 5. PUNTA ELICOIDALE DA LEGNO (Brad-Point con doppia elica, speroni laterali e punta centrale appuntita)
+            drillBitGroup = new THREE.Group();
+            const bitSteel = new THREE.MeshStandardMaterial({
+                color: 0xdbeafe,
+                metalness: 0.88,
+                roughness: 0.18
+            });
+            const fluteDarkMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                metalness: 0.75,
+                roughness: 0.35
+            });
+
+            // Codolo superiore liscio
+            const bitShank = new THREE.Mesh(
+                new THREE.CylinderGeometry(HOLE_RADIUS * 0.92, HOLE_RADIUS * 0.92, 1.4, 24),
+                bitSteel
+            );
+            bitShank.position.y = 3.0;
+
+            // Corpo elicoidale con doppia spirale pronunciata (taglienti + gola elicoidale)
+            const fluteLength = 2.3;
+            const bitCore = new THREE.Mesh(
+                new THREE.CylinderGeometry(HOLE_RADIUS * 0.68, HOLE_RADIUS * 0.68, fluteLength, 20),
+                fluteDarkMat
+            );
+            bitCore.position.y = 1.15;
+
+            const helixSteps = 44;
+            for (let s = 0; s < helixSteps; s++) {
+                const t = s / helixSteps;
+                const yPos = 0.06 + t * (fluteLength - 0.1);
+                const angle = t * Math.PI * 5.5;
+
+                // Due taglienti elicoidali opposti (180°)
+                [0, Math.PI].forEach(offset => {
+                    const land = new THREE.Mesh(
+                        new THREE.BoxGeometry(HOLE_RADIUS * 0.42, 0.11, HOLE_RADIUS * 0.56),
+                        bitSteel
+                    );
+                    const r = HOLE_RADIUS * 0.76;
+                    land.position.set(Math.cos(angle + offset) * r, yPos, Math.sin(angle + offset) * r);
+                    land.rotation.y = -(angle + offset);
+                    land.rotation.z = 0.48;
+                    drillBitGroup.add(land);
+                });
+            }
+
+            // Speroni incisori laterali sulla testa di taglio
+            [-1, 1].forEach(side => {
+                const spur = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.055, 0.16, 8),
+                    bitSteel
+                );
+                spur.rotation.x = Math.PI;
+                spur.position.set(side * HOLE_RADIUS * 0.84, -0.04, 0);
+                drillBitGroup.add(spur);
+            });
+
+            // Spalla conica della testa
+            const tipShoulder = new THREE.Mesh(
+                new THREE.CylinderGeometry(HOLE_RADIUS * 0.92, HOLE_RADIUS * 0.36, 0.12, 20),
+                bitSteel
+            );
+            tipShoulder.position.y = 0.02;
+
+            // Lunga punta centrale di centraggio appuntita (Brad-Point)
+            const bradPoint = new THREE.Mesh(
+                new THREE.ConeGeometry(0.11, 0.42, 16),
+                bitSteel
+            );
+            bradPoint.rotation.x = Math.PI;
+            bradPoint.position.y = -0.22;
+
+            drillBitGroup.add(bitShank, bitCore, tipShoulder, bradPoint);
+            drillBitGroup.visible = false;
+            scene.add(drillBitGroup);
+
+            // 6. SPINE IN LEGNO SCANALATE (ZIGRINATE) Ø 8 × 30 mm (3.0 cm) CON ESTREMITÀ SMUSSATE
+            dowelsGroup = new THREE.Group();
+            const dowelMat = new THREE.MeshStandardMaterial({ color: 0xc28e5c, roughness: 0.68 });
+            const grooveMat = new THREE.MeshStandardMaterial({ color: 0x85552c, roughness: 0.85 });
+            const bevelMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.62 });
+
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const singleDowel = new THREE.Group();
+
+                // Corpo centrale della spina
+                const dowelBody = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 0.94, HOLE_RADIUS * 0.94, 2.76, 24),
+                    dowelMat
+                );
+                singleDowel.add(dowelBody);
+
+                // Estremità superiore e inferiore smussate per facilitare l'imbocco
+                const topChamfer = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 0.72, HOLE_RADIUS * 0.94, 0.12, 24),
+                    bevelMat
+                );
+                topChamfer.position.y = 1.44;
+
+                const bottomChamfer = new THREE.Mesh(
+                    new THREE.CylinderGeometry(HOLE_RADIUS * 0.94, HOLE_RADIUS * 0.72, 0.12, 24),
+                    bevelMat
+                );
+                bottomChamfer.position.y = -1.44;
+                singleDowel.add(topChamfer, bottomChamfer);
+
+                // Scanalature longitudinali (zigrinatura per la distribuzione della colla)
+                const numGrooves = 14;
+                for (let g = 0; g < numGrooves; g++) {
+                    const theta = (g / numGrooves) * Math.PI * 2;
+                    const groove = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.032, 2.74, 0.035),
+                        grooveMat
+                    );
+                    const gr = HOLE_RADIUS * 0.935;
+                    groove.position.set(Math.cos(theta) * gr, 0, Math.sin(theta) * gr);
+                    groove.rotation.y = -theta;
+                    singleDowel.add(groove);
+                }
+
+                singleDowel.position.x = hx;
+                dowelsGroup.add(singleDowel);
+            });
+            dowelsGroup.visible = false;
+            scene.add(dowelsGroup);
+        }
+
+        function createWoodChipsCluster() {
+            const group = new THREE.Group();
+            const chipMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.85 });
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                for (let i = 0; i < 24; i++) {
+                    const angle = (i / 24) * Math.PI * 2 + (i % 3) * 0.2;
+                    const dist = HOLE_RADIUS + 0.08 + (i % 5) * 0.09;
+                    const chip = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.14, 0.035, 0.07),
+                        chipMat
+                    );
+                    chip.position.set(hx + Math.cos(angle) * dist, 0.02 + (i % 3) * 0.012, Math.sin(angle) * dist);
+                    chip.rotation.set(Math.random() * 0.4, angle, Math.random() * 0.4);
+                    group.add(chip);
+                }
+            });
+            return group;
+        }
+
+        function createGlueBlobs(yPos) {
+            const group = new THREE.Group();
+            const glueMat = new THREE.MeshStandardMaterial({
+                color: 0xffffff,
+                roughness: 0.15,
+                metalness: 0.05,
+                transparent: true,
+                opacity: 0.92
+            });
+            [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(HOLE_RADIUS * 0.95, 0.07, 12, 24), glueMat);
+                ring.rotation.x = Math.PI / 2;
+                ring.position.set(hx, yPos, 0);
+                group.add(ring);
+            });
+            return group;
+        }
+
+        function buildStepsButtons() {
+            const bar = document.getElementById('steps-bar');
+            bar.innerHTML = '';
+            PHASES.forEach(phase => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'step-btn px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-800/85 text-slate-200 text-xs font-semibold text-center cursor-pointer truncate';
+                btn.textContent = phase.shortTitle;
+                btn.dataset.phase = phase.id;
+                btn.addEventListener('click', () => setPhase(phase.id));
+                bar.appendChild(btn);
+            });
+        }
+
+        function setPhase(phaseId) {
+            currentPhase = phaseId;
+            phaseStartTime = performance.now();
+
+            const phaseData = PHASES.find(p => p.id === phaseId);
+            document.getElementById('phase-badge').textContent = `Fase ${phaseId} di ${PHASES.length}`;
+            document.getElementById('phase-title').textContent = phaseData.title;
+            document.getElementById('phase-desc').textContent = phaseData.desc;
+
+            document.querySelectorAll('.step-btn').forEach(btn => {
+                btn.classList.toggle('active', Number(btn.dataset.phase) === phaseId);
+            });
+
+            // Reset stato visibilità prima dell'aggiornamento del frame
+            piece1Group.position.set(0, 0, 0);
+            piece1Group.rotation.set(0, 0, 0);
+            piece2Group.visible = false;
+            piece2Group.position.set(0, PIECE_H + 2.8, 0);
+            piece2Group.rotation.set(0, 0, 0);
+
+            pencilGroup.visible = false;
+            jigGroup.visible = false;
+            drillBitGroup.visible = false;
+            chipsGroup1.visible = false;
+            chipsGroup2.visible = false;
+            markersGroup.visible = false;
+            centerMarks2Group.visible = false;
+            dowelsGroup.visible = false;
+            glue1Group.visible = false;
+            glue2Group.visible = false;
+
+            xLinesGroup.visible = true;
+            holes1Group.visible = (phaseId >= 4);
+            holes2Group.visible = (phaseId >= 7);
+        }
+
+        // Vista Raggi X su legno e dima
+        document.getElementById('btn-xray').addEventListener('click', () => {
+            isXray = !isXray;
+            const dot = document.getElementById('xray-dot');
+            dot.className = isXray
+                ? 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                : 'w-2.5 h-2.5 rounded-full bg-slate-400';
+
+            const woodOpacity = isXray ? 0.34 : 1.0;
+            const jigOpacity = isXray ? 0.30 : 1.0;
+
+            piece1Materials.forEach(m => {
+                m.opacity = woodOpacity;
+                m.depthWrite = !isXray;
+            });
+            piece2Materials.forEach(m => {
+                m.opacity = woodOpacity;
+                m.depthWrite = !isXray;
+            });
+            jigMaterials.forEach(m => {
+                m.opacity = jigOpacity;
+                m.depthWrite = !isXray;
+            });
+        });
+
+        document.getElementById('btn-reset-cam').addEventListener('click', () => {
+            camSpherical = {
+                radius: 17.5,
+                theta: Math.PI / 4,
+                phi: Math.PI / 3.1,
+                target: new THREE.Vector3(0, 3.2, 0)
+            };
+            updateCameraPosition();
+        });
+
+        document.getElementById('btn-replay-step').addEventListener('click', () => {
+            setPhase(currentPhase);
+        });
+
+        function updateCameraPosition() {
+            if (!camera) return;
+            const sinPhi = Math.sin(camSpherical.phi);
+            camera.position.set(
+                camSpherical.target.x + camSpherical.radius * sinPhi * Math.sin(camSpherical.theta),
+                camSpherical.target.y + camSpherical.radius * Math.cos(camSpherical.phi),
+                camSpherical.target.z + camSpherical.radius * sinPhi * Math.cos(camSpherical.theta)
+            );
+            camera.lookAt(camSpherical.target);
+        }
+
+        function setupCameraControls(dom) {
+            dom.addEventListener('mousedown', (e) => {
+                if (e.button === 2 || e.shiftKey) isPanningCam = true;
+                else isDraggingCam = true;
+                prevPointer = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isDraggingCam && !isPanningCam) return;
+                const dx = e.clientX - prevPointer.x;
+                const dy = e.clientY - prevPointer.y;
+                prevPointer = { x: e.clientX, y: e.clientY };
+
+                if (isDraggingCam) {
+                    camSpherical.theta -= dx * 0.008;
+                    camSpherical.phi = Math.max(0.18, Math.min(Math.PI / 2.05, camSpherical.phi - dy * 0.008));
+                } else if (isPanningCam) {
+                    camSpherical.target.y = Math.max(0, Math.min(12, camSpherical.target.y + dy * 0.02));
+                    camSpherical.target.x = Math.max(-8, Math.min(8, camSpherical.target.x - dx * 0.02));
+                }
+                updateCameraPosition();
+            });
+
+            window.addEventListener('mouseup', () => {
+                isDraggingCam = false;
+                isPanningCam = false;
+            });
+
+            dom.addEventListener('contextmenu', e => e.preventDefault());
+
+            dom.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                camSpherical.radius = Math.max(7.5, Math.min(34, camSpherical.radius + e.deltaY * 0.012));
+                updateCameraPosition();
+            }, { passive: false });
+
+            // Touch orbit
+            let lastTouchDist = null;
+            dom.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 1) {
+                    isDraggingCam = true;
+                    prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                } else if (e.touches.length === 2) {
+                    isDraggingCam = false;
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    lastTouchDist = Math.hypot(dx, dy);
+                }
+            }, { passive: true });
+
+            dom.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1 && isDraggingCam) {
+                    const dx = e.touches[0].clientX - prevPointer.x;
+                    const dy = e.touches[0].clientY - prevPointer.y;
+                    prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                    camSpherical.theta -= dx * 0.009;
+                    camSpherical.phi = Math.max(0.18, Math.min(Math.PI / 2.05, camSpherical.phi - dy * 0.009));
+                    updateCameraPosition();
+                } else if (e.touches.length === 2 && lastTouchDist) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    camSpherical.radius = Math.max(7.5, Math.min(34, camSpherical.radius - (dist - lastTouchDist) * 0.04));
+                    lastTouchDist = dist;
+                    updateCameraPosition();
+                }
+            }, { passive: true });
+
+            dom.addEventListener('touchend', () => {
+                isDraggingCam = false;
+                lastTouchDist = null;
+            });
+        }
+
+        function onWindowResize() {
+            if (!renderer || !camera) return;
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const elapsed = (performance.now() - phaseStartTime) / 1000;
+
+            updatePhaseAnimation(elapsed);
+            renderer.render(scene, camera);
+        }
+
+        function updatePhaseAnimation(t) {
+            switch (currentPhase) {
+                case 1: {
+                    // Tracciatura progressiva delle 4 diagonali delle due X dietro la punta della matita
+                    const segDuration = 0.85;
+                    const totalDuration = segDuration * 4;
+                    const clamped = Math.min(t, totalDuration);
+
+                    pencilGroup.visible = t < totalDuration + 0.3;
+                    xLineMeshes.forEach((line, idx) => {
+                        const segStart = idx * segDuration;
+                        const localP = Math.max(0, Math.min(1, (clamped - segStart) / segDuration));
+                        line.scale.z = Math.max(0.001, localP * line.userData.fullLen);
+
+                        if (t >= segStart && t < segStart + segDuration) {
+                            const tipPos = new THREE.Vector3().lerpVectors(line.userData.start, line.userData.end, localP);
+                            pencilGroup.position.set(tipPos.x, tipPos.y, tipPos.z);
+                        }
+                    });
+                    if (t >= totalDuration) {
+                        const lastEnd = xLineMeshes[3].userData.end;
+                        const lift = Math.min(1.5, (t - totalDuration) * 2.5);
+                        pencilGroup.position.set(lastEnd.x, lastEnd.y + lift, lastEnd.z);
+                    }
+                    break;
+                }
+
+                case 2: {
+                    // Discesa e posizionamento della dima di foratura sulla testa del 1° listello
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    jigGroup.visible = true;
+                    const drop = Math.max(0, 2.6 - Math.min(1, t / 1.1) * 2.6);
+                    jigGroup.position.set(0, PIECE_H + drop, 0);
+                    break;
+                }
+
+                case 3: {
+                    // Foratura del 1° listello: punta scende -> crea trucioli -> fori compaiono SOLO in risalita
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    jigGroup.visible = true;
+                    jigGroup.position.set(0, PIECE_H, 0);
+                    drillBitGroup.visible = true;
+                    drillBitGroup.rotation.y = t * 22;
+
+                    const holeCycle = 2.4;
+                    if (t < holeCycle) {
+                        // Foro sinistro (X = -1)
+                        const p = t / holeCycle;
+                        const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
+                        const yBit = PIECE_H + 1.4 - downP * 2.7;
+                        drillBitGroup.position.set(-HOLE_OFFSET_X, yBit, 0);
+
+                        chipsGroup1.visible = p > 0.25;
+                        chipsGroup1.scale.setScalar(Math.min(1, p * 1.4));
+                        holes1Group.visible = p > 0.58; // Compaiono mentre la punta risale
+                        holes1Group.children[0].visible = true;
+                        holes1Group.children[1].visible = true;
+                        holes1Group.children[2].visible = false;
+                        holes1Group.children[3].visible = false;
+                    } else if (t < holeCycle * 2) {
+                        // Foro destro (X = +1)
+                        const p = (t - holeCycle) / holeCycle;
+                        const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
+                        const yBit = PIECE_H + 1.4 - downP * 2.7;
+                        drillBitGroup.position.set(HOLE_OFFSET_X, yBit, 0);
+
+                        chipsGroup1.visible = true;
+                        chipsGroup1.scale.setScalar(1);
+                        holes1Group.visible = true;
+                        holes1Group.children[0].visible = true;
+                        holes1Group.children[1].visible = true;
+                        holes1Group.children[2].visible = p > 0.58;
+                        holes1Group.children[3].visible = p > 0.58;
+                    } else {
+                        drillBitGroup.position.set(HOLE_OFFSET_X, PIECE_H + 2.2, 0);
+                        chipsGroup1.visible = true;
+                        holes1Group.visible = true;
+                        holes1Group.children.forEach(c => c.visible = true);
+                    }
+                    break;
+                }
+
+                case 4: {
+                    // Rimozione dima e inserimento dei due marcatori nei fori del 1° listello
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    holes1Group.visible = true;
+                    holes1Group.children.forEach(c => c.visible = true);
+                    markersGroup.visible = true;
+
+                    const insertP = Math.min(1, t / 1.1);
+                    const yOffset = (1 - insertP) * 2.2;
+                    markersGroup.position.set(0, yOffset, 0);
+                    break;
+                }
+
+                case 5: {
+                    // Accostamento del 2° listello sui marcatori e ribaltamento per mostrare i centri impressi
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    holes1Group.visible = true;
+                    markersGroup.visible = true;
+                    markersGroup.position.set(0, 0, 0);
+                    piece2Group.visible = true;
+
+                    if (t < 1.1) {
+                        // Discesa a contatto
+                        const p = t / 1.1;
+                        piece2Group.position.set(0, PIECE_H + 2.6 - p * 2.34, 0);
+                        centerMarks2Group.visible = false;
+                    } else if (t < 2.1) {
+                        // Pressione sui marcatori
+                        piece2Group.position.set(0, PIECE_H + 0.26, 0);
+                        centerMarks2Group.visible = true;
+                    } else {
+                        // Sollevamento e rotazione per mostrare i due punti incisi sulla superficie
+                        const p = Math.min(1, (t - 2.1) / 1.1);
+                        piece2Group.position.set(0, PIECE_H + 0.26 + p * 2.5, 0);
+                        piece2Group.rotation.x = p * 0.55;
+                        centerMarks2Group.visible = true;
+                    }
+                    break;
+                }
+
+                case 6: {
+                    // Spostamento laterale del 1° listello; 2° listello al centro per dima e foratura
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    holes1Group.visible = true;
+                    piece2Group.visible = true;
+                    centerMarks2Group.visible = true;
+
+                    const moveP = Math.min(1, t / 0.9);
+                    // Il primo pezzo si sposta lateralmente a sinistra (-5.6 cm) per non sovrapporsi
+                    piece1Group.position.set(-5.6 * moveP, 0, 0);
+                    // Il secondo pezzo scende al centro (0, 0, 0) e si capovolge con la superficie segnata verso l'alto
+                    piece2Group.position.set(0, (1 - moveP) * 3.0, 0);
+                    piece2Group.rotation.z = moveP * Math.PI;
+                    piece2Group.position.y += moveP * PIECE_H;
+
+                    if (t > 0.9) {
+                        const drillT = t - 0.9;
+                        jigGroup.visible = true;
+                        jigGroup.position.set(0, PIECE_H, 0);
+                        drillBitGroup.visible = true;
+                        drillBitGroup.rotation.y = drillT * 22;
+
+                        const holeCycle = 2.0;
+                        if (drillT < holeCycle) {
+                            const p = drillT / holeCycle;
+                            const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
+                            drillBitGroup.position.set(-HOLE_OFFSET_X, PIECE_H + 1.4 - downP * 2.7, 0);
+                            chipsGroup2.visible = p > 0.25;
+                            holes2Group.visible = p > 0.58;
+                            holes2Group.children[0].visible = false;
+                            holes2Group.children[1].visible = false;
+                            holes2Group.children[2].visible = true;
+                            holes2Group.children[3].visible = true;
+                        } else if (drillT < holeCycle * 2) {
+                            const p = (drillT - holeCycle) / holeCycle;
+                            const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
+                            drillBitGroup.position.set(HOLE_OFFSET_X, PIECE_H + 1.4 - downP * 2.7, 0);
+                            chipsGroup2.visible = true;
+                            holes2Group.visible = true;
+                            holes2Group.children[0].visible = p > 0.58;
+                            holes2Group.children[1].visible = p > 0.58;
+                            holes2Group.children[2].visible = true;
+                            holes2Group.children[3].visible = true;
+                        } else {
+                            drillBitGroup.position.set(HOLE_OFFSET_X, PIECE_H + 2.2, 0);
+                            chipsGroup2.visible = true;
+                            holes2Group.visible = true;
+                            holes2Group.children.forEach(c => c.visible = true);
+                        }
+                    }
+                    break;
+                }
+
+                case 7: {
+                    // Inserimento delle spine di legno zigrinate con colla vinilica nel 1° listello
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    holes1Group.visible = true;
+                    holes1Group.children.forEach(c => c.visible = true);
+                    glue1Group.visible = true;
+                    dowelsGroup.visible = true;
+
+                    const p = Math.min(1, t / 1.2);
+                    // La spina è lunga 3.0 cm: 1.5 cm entra nel 1° listello, 1.5 cm sporge sopra
+                    const yDowel = PIECE_H + (1 - p) * 2.4;
+                    dowelsGroup.position.set(0, yDowel, 0);
+                    break;
+                }
+
+                case 8: {
+                    // Incastro definitivo dei due listelli lungo le spine con colla vinilica
+                    xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
+                    holes1Group.visible = true;
+                    holes1Group.children.forEach(c => c.visible = true);
+                    glue1Group.visible = true;
+                    dowelsGroup.visible = true;
+                    dowelsGroup.position.set(0, PIECE_H, 0);
+
+                    piece2Group.visible = true;
+                    holes2Group.visible = true;
+                    holes2Group.children.forEach(c => c.visible = true);
+                    glue2Group.visible = true;
+
+                    const p = Math.min(1, t / 1.4);
+                    const gap = (1 - p) * 2.8;
+                    piece2Group.position.set(0, PIECE_H + gap, 0);
+                    break;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
