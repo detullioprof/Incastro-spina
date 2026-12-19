@@ -4,244 +4,368 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Incastro a spina</title>
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Font Inter -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <style>
-        * {
-            box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
-        }
         body {
+            font-family: 'Inter', sans-serif;
             margin: 0;
             padding: 0;
-            font-family: 'Inter', sans-serif;
             background-color: #0f172a;
             color: #f8fafc;
-            overflow: hidden;
-            width: 100vw;
-            height: 100vh;
+            overflow-x: hidden;
         }
         #canvas-container {
-            position: fixed;
-            inset: 0;
             width: 100%;
-            height: 100%;
-            z-index: 1;
-            cursor: grab;
-        }
-        #canvas-container:active {
-            cursor: grabbing;
-        }
-        .glass-panel {
-            background: rgba(15, 23, 42, 0.82);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            height: 100vh;
+            position: relative;
         }
         .quiz-card {
-            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+            transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+            user-select: none;
+            -webkit-user-select: none;
             touch-action: manipulation;
         }
         .quiz-card:hover {
             transform: translateY(-2px);
         }
-        .quiz-card.selected-swap {
-            ring: 3px solid #f59e0b;
-            box-shadow: 0 0 0 3px #f59e0b, 0 10px 20px -5px rgba(0, 0, 0, 0.4);
-            transform: scale(1.02);
+        .quiz-card.selected-touch {
+            transform: scale(1.03);
+            box-shadow: 0 0 0 4px #f59e0b, 0 12px 24px -6px rgba(0, 0, 0, 0.45);
+            border-color: #d97706 !important;
         }
         .quiz-card.dragging {
-            opacity: 0.55;
+            opacity: 0.45;
             transform: scale(0.97);
         }
-        .step-btn {
-            transition: all 0.18s ease;
+        .quiz-card.drag-over {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.6);
         }
-        .step-btn:hover {
-            transform: translateY(-1px);
+        /* Scrollbar discreta per pulsantiera mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
         }
-        .step-btn.active {
-            background: linear-gradient(135deg, #d97706, #b45309);
-            color: #ffffff;
-            border-color: #fbbf24;
-            box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45);
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
         }
     </style>
 </head>
-<body>
+<body class="bg-slate-950 text-slate-100">
 
-    <!-- SCHERMATA INIZIALE: QUIZ A ORDINAMENTO DELLE FASI -->
-    <div id="quiz-screen" class="fixed inset-0 z-50 flex flex-col justify-between p-3 sm:p-5 bg-slate-950/95 overflow-y-auto">
-        <div class="max-w-7xl w-full mx-auto flex flex-col gap-3 my-auto">
-            <!-- Intestazione Quiz -->
-            <div class="text-center space-y-1">
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs sm:text-sm font-semibold">
-                    <span>Laboratorio Tecnologico • Falegnameria</span>
-                </div>
-                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Incastro a spina</h1>
-                <p class="text-slate-300 text-sm sm:text-base max-w-3xl mx-auto">
-                    Riordina correttamente le <strong>8 fasi operative</strong> per realizzare una giunzione a spina su listello di legno (4x2 cm).
-                    <span class="text-amber-300 font-medium">Trascina i riquadri</span> oppure <span class="text-amber-300 font-medium">tocca due riquadri</span> per scambiarli di posto.
-                </p>
+    <!-- ===================================================================== -->
+    <!-- SCHERMATA 1: QUIZ DI ORDINAMENTO (VISIBILE ALL'AVVIO)                 -->
+    <!-- ===================================================================== -->
+    <div id="quiz-screen" class="min-h-screen w-full flex flex-col justify-between p-4 sm:p-6 lg:p-8 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+        <!-- Intestazione Quiz -->
+        <header class="max-w-6xl w-full mx-auto text-center space-y-2 mb-4">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold tracking-wide uppercase">
+                Quiz di Sequenza Operativa
             </div>
+            <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                Incastro a spina
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto">
+                Riordina correttamente le <strong class="text-amber-300">8 fasi</strong> dalla prima all'ultima.
+                Trascina le schede oppure <span class="underline decoration-amber-400/60">tocca prima una scheda e poi un'altra</span> per scambiarle.
+            </p>
 
-            <!-- Griglia 4x2 dei riquadri ordinabili -->
-            <div id="quiz-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full">
-                <!-- Generato dinamicamente via JS -->
-            </div>
-
-            <!-- Barra Feedback e Pulsante Verifica -->
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                <div id="quiz-feedback" class="text-sm sm:text-base font-medium text-slate-300 text-center sm:text-left min-h-[24px]">
-                    Posiziona le fasi dalla n° 1 alla n° 8, poi premi <strong>Verifica</strong>.
-                </div>
-                <div class="flex items-center gap-3 shrink-0">
-                    <button id="btn-shuffle" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-semibold text-sm transition cursor-pointer">
-                        Mescola
-                    </button>
-                    <button id="btn-verify" type="button" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-base shadow-lg shadow-emerald-950/50 transition cursor-pointer">
-                        Verifica
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- SCENA 3D INTERATTIVA (VISIBILE DOPO IL SUPERAMENTO DEL QUIZ) -->
-    <div id="app-screen" class="hidden fixed inset-0 w-full h-full">
-        <div id="canvas-container"></div>
-
-        <!-- Barra Superiore -->
-        <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-            <div class="glass-panel rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center gap-3 shadow-xl">
-                <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 font-extrabold text-lg">
-                    🪵
-                </div>
-                <div>
-                    <h1 class="text-base sm:text-lg font-extrabold text-white leading-tight">Incastro a spina</h1>
-                    <p class="text-xs text-slate-300">Listello in legno 4 cm × 2 cm • Vista 3D Isometrica</p>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-2 pointer-events-auto">
-                <button id="btn-xray" type="button" class="glass-panel hover:bg-slate-800/90 text-slate-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-lg transition cursor-pointer">
-                    <span id="xray-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-                    <span>Vista Raggi X</span>
+            <!-- Selettore Modalità Testo / Immagini -->
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <button id="btn-mode-text" type="button" class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-400 bg-amber-500/20 text-amber-200 transition cursor-pointer">
+                    Modalità Testo
                 </button>
-                <button id="btn-reset-cam" type="button" class="glass-panel hover:bg-slate-800/90 text-slate-100 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
-                    Vista Isometrica
-                </button>
-                <button id="btn-replay-step" type="button" class="glass-panel hover:bg-slate-800/90 text-amber-300 border-amber-500/40 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
-                    ↻ Ripeti Fase
+                <button id="btn-mode-img" type="button" class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer">
+                    Modalità Immagini
                 </button>
             </div>
         </header>
 
-        <!-- Riquadro Descrizione Fase Corrente -->
-        <div class="fixed top-20 left-3 z-20 max-w-sm pointer-events-none">
-            <div class="glass-panel rounded-2xl p-4 shadow-xl pointer-events-auto">
-                <div class="flex items-center justify-between gap-2 mb-1">
-                    <span id="phase-badge" class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                        Fase 1 di 8
-                    </span>
-                    <span class="text-[11px] text-slate-400">Trascina: Ruota • Rotella: Zoom</span>
-                </div>
-                <h2 id="phase-title" class="text-base sm:text-lg font-bold text-white mb-1">Tracciatura delle due X</h2>
-                <p id="phase-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                    Si tracciano due X dai vertici della testa del listello fino ai punti medi dei lati lunghi per individuare con precisione i due centri di foratura.
-                </p>
+        <!-- Griglia 4x2 con larghezza minima garantita per ogni scheda -->
+        <main class="max-w-6xl w-full mx-auto my-auto overflow-x-auto pb-2">
+            <div id="quiz-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 w-full">
+                <!-- Le 8 tessere vengono generate via JavaScript -->
             </div>
-        </div>
+        </main>
 
-        <!-- Pulsantiera Fasi in Basso -->
-        <footer class="fixed bottom-3 left-3 right-3 z-20 pointer-events-none">
-            <div class="max-w-6xl mx-auto glass-panel rounded-2xl p-2.5 shadow-2xl pointer-events-auto">
-                <div id="steps-bar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
-                    <!-- Bottoni generati via JS -->
-                </div>
+        <!-- Feedback & Pulsanti Quiz -->
+        <footer class="max-w-6xl w-full mx-auto mt-5 flex flex-col items-center gap-3">
+            <div id="quiz-feedback" class="hidden w-full max-w-2xl text-center px-4 py-2.5 rounded-xl font-semibold text-sm sm:text-base border"></div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <button id="btn-shuffle" type="button" class="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 font-bold text-sm sm:text-base shadow-lg transition cursor-pointer">
+                    🔀 Rimescola
+                </button>
+                <button id="btn-verify" type="button" class="px-8 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-amber-500/25 transition cursor-pointer">
+                    Verifica
+                </button>
             </div>
         </footer>
     </div>
 
+    <!-- ===================================================================== -->
+    <!-- SCHERMATA 2: ANIMAZIONE 3D ISOMETRICA (SBLOCCATA DOPO IL QUIZ)        -->
+    <!-- ===================================================================== -->
+    <div id="app-3d" class="hidden relative w-full h-screen overflow-hidden bg-slate-950">
+        <!-- Contenitore Canvas Three.js -->
+        <div id="canvas-container"></div>
+
+        <!-- Barra superiore: Titolo, Descrizione Fase & Pulsante Raggi X -->
+        <div class="pointer-events-none fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <!-- Card info fase corrente -->
+            <div class="pointer-events-auto bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3 sm:p-4 max-w-xl shadow-xl">
+                <div class="flex items-center justify-between gap-3 mb-1">
+                    <span id="phase-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                        Fase 1 / 8
+                    </span>
+                    <span class="text-[11px] text-slate-400 hidden sm:inline">Listello 4 × 2 cm • Legno</span>
+                </div>
+                <h2 id="phase-title" class="text-base sm:text-lg font-extrabold text-white leading-tight">
+                    Incastro a spina
+                </h2>
+                <p id="phase-desc" class="text-xs sm:text-sm text-slate-300 mt-1 leading-snug"></p>
+            </div>
+
+            <!-- Controlli rapidi in alto a destra -->
+            <div class="pointer-events-auto flex flex-wrap items-center gap-2 self-end sm:self-start">
+                <button id="btn-xray" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 text-xs sm:text-sm font-bold shadow-lg transition cursor-pointer">
+                    👁️ Vista Raggi X: OFF
+                </button>
+                <button id="btn-reset-cam" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
+                    🎥 Vista Isometrica
+                </button>
+                <button id="btn-back-quiz" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-amber-300 text-xs sm:text-sm font-semibold shadow-lg transition cursor-pointer">
+                    ↩ Quiz
+                </button>
+            </div>
+        </div>
+
+        <!-- Pulsantiera Fasi in basso -->
+        <div class="pointer-events-none fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-col items-center gap-2">
+            <div class="pointer-events-auto w-full max-w-5xl bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl p-2 shadow-2xl overflow-x-auto no-scrollbar">
+                <div id="phase-buttons" class="flex items-center justify-start sm:justify-center gap-1.5 min-w-max">
+                    <!-- Bottoni generati via JS -->
+                </div>
+            </div>
+            <p class="text-[11px] text-slate-400 bg-slate-900/70 px-3 py-1 rounded-full backdrop-blur-sm">
+                Trascina per ruotare • Scorri per zoomare • Tasto destro per spostare
+            </p>
+        </div>
+    </div>
+
     <script>
         // =========================================================================
-        // DATI DELLE 8 FASI OPERATIVE (SENZA RIFERIMENTI A SPECIE LEGNOSE SPECIFICHE)
+        // 1. DATI DELLE 8 FASI (SENZA RIFERIMENTI A ESSENZE SPECIFICHE)
         // =========================================================================
         const PHASES = [
             {
                 id: 1,
-                shortTitle: "1. Traccia le X",
+                shortLabel: "1. Le due X",
                 title: "Tracciatura delle due X",
-                quizText: "Traccio due X con la matita partendo dai vertici della superficie del listello fino ai punti medi dei lati lunghi, individuo i centri di foratura.",
-                desc: "Con la matita si tracciano due X dai vertici fino ai punti medi dei lati lunghi (4 cm : 2 = 2 cm), trovando i due centri di foratura.",
-                pastelBg: "bg-amber-100 border-amber-300 text-slate-900"
+                desc: "Sulla testa del primo listello (4 × 2 cm) la matita traccia direttamente le due X dai vertici esterni ai punti medi dei lati lunghi per trovare i due centri esatti.",
+                quizText: "Con la matita si tracciano due X collegando i vertici ai punti medi dei lati lunghi per trovare i centri dei fori.",
+                pastelBg: "bg-amber-100 border-amber-300"
             },
             {
                 id: 2,
-                shortTitle: "2. Posiziona Dima",
+                shortLabel: "2. Dima",
                 title: "Posizionamento della dima",
-                quizText: "Posiziono e serro una dima per garantire che i fori risultino perfettamente perpendicolari.",
-                desc: "La dima viene allineata sulle X e bloccata sulla testa del listello per guidare la punta perfettamente a 90°.",
-                pastelBg: "bg-sky-100 border-sky-300 text-slate-900"
+                desc: "Si applica la dima di foratura perpendicolare sopra la testa del listello, allineando le boccole d'acciaio ai centri delle due X.",
+                quizText: "Si appoggia e si centra la dima per la foratura perpendicolare sopra i segni appena tracciati sul legno.",
+                pastelBg: "bg-sky-100 border-sky-300"
             },
             {
                 id: 3,
-                shortTitle: "3. Fora 1° Pezzo",
-                title: "Foratura e trucioli sul 1° listello",
-                quizText: "Pratico i due fori perpendicolari con la punta elicoidale da legno attraverso le boccole della dima.",
-                desc: "La punta elicoidale da legno scende nelle boccole creando trucioli intorno all'imbocco; i fori restano visibili al ritiro della punta.",
-                pastelBg: "bg-emerald-100 border-emerald-300 text-slate-900"
+                shortLabel: "3. Foratura 1°",
+                title: "Foratura del primo listello",
+                desc: "La punta elicoidale da legno con punta centrale sporgente scende nelle boccole producendo trucioli; i fori compaiono mentre la punta risale.",
+                quizText: "Si eseguono i due fori perpendicolari con la punta elicoidale da legno, formando un accumulo di trucioli.",
+                pastelBg: "bg-emerald-100 border-emerald-300"
             },
             {
                 id: 4,
-                shortTitle: "4. Inserisci Marcatori",
+                shortLabel: "4. Marcatori",
                 title: "Inserimento dei marcatori",
-                quizText: "Rimuovo la dima, pulisco i trucioli e inserisco i marcatori metallici nei due fori realizzati.",
-                desc: "Nei due fori del primo listello vengono inseriti i marcatori metallici dotati di punta conica sporgente.",
-                pastelBg: "bg-purple-100 border-purple-300 text-slate-900"
+                desc: "Si inseriscono i due marcatori metallici fino alla battuta del collarino nei fori del primo listello, lasciando sporgere le punte coniche.",
+                quizText: "Si inseriscono i marcatori metallici con punta conica dentro i due fori appena realizzati.",
+                pastelBg: "bg-violet-100 border-violet-300"
             },
             {
                 id: 5,
-                shortTitle: "5. Segna 2° Pezzo",
-                title: "Trasferimento dei centri sull'altro pezzo",
-                quizText: "Accosto e premo il secondo listello di legno contro le punte dei marcatori.",
-                desc: "Premendo il secondo listello contro i marcatori, le punte coniche incidono i due punti di centraggio esatti sull'altra superficie.",
-                pastelBg: "bg-rose-100 border-rose-300 text-slate-900"
+                shortLabel: "5. Centri 2°",
+                title: "Trasferimento dei centri",
+                desc: "Si appoggia e si preme il secondo listello sulle punte dei marcatori, poi lo si solleva per mostrare i due centri impressi con precisione.",
+                quizText: "Si preme il secondo pezzo di legno contro le punte dei marcatori per imprimere la posizione esatta dei centri.",
+                pastelBg: "bg-rose-100 border-rose-300"
             },
             {
                 id: 6,
-                shortTitle: "6. Fora 2° Pezzo",
+                shortLabel: "6. Foratura 2°",
                 title: "Foratura del secondo listello",
-                quizText: "Posiziono la dima sui segni impressi sul secondo listello e pratico i due fori con la punta elicoidale da legno.",
-                desc: "Sul secondo listello si posiziona la dima e si eseguono i due fori.",
-                pastelBg: "bg-teal-100 border-teal-300 text-slate-900"
+                desc: "Il primo listello viene spostato lateralmente sul banco per evitare sovrapposizioni; si fora il secondo listello centrando la dima sui segni impressi.",
+                quizText: "Spostato il primo pezzo di lato, si posiziona la dima sul secondo pezzo di legno e si praticano i due fori corrispondenti.",
+                pastelBg: "bg-teal-100 border-teal-300"
             },
             {
                 id: 7,
-                shortTitle: "7. Spine e Colla",
-                title: "Colla vinilica e inserimento spine",
-                quizText: "Applico la colla vinilica nei fori e sulle spine di legno, quindi inserisco le due spine nei fori.",
-                desc: "Si applica la colla vinilica nei fori e si inseriscono a fondo le due spine di legno scanalate.",
-                pastelBg: "bg-orange-100 border-orange-300 text-slate-900"
+                shortLabel: "7. Spine e colla",
+                title: "Colla vinilica e spine zigrinate",
+                desc: "Si applica la colla vinilica bianca attorno ai fori e si inseriscono le due spine di legno scanalate con estremità smussate.",
+                quizText: "Si mette la colla vinilica nei fori e si inseriscono le spine di legno scanalate fino a metà lunghezza.",
+                pastelBg: "bg-orange-100 border-orange-300"
             },
             {
                 id: 8,
-                shortTitle: "8. Incastro Finale",
-                title: "Incastro definitivo dei due listelli",
-                quizText: "Applico la colla vinilica nei fori del secondo listello e unisco i due elementi a pressione fino al completo incastro.",
-                desc: "I due listelli vengono accoppiati e pressati lungo le spine fino al perfetto combaciamento delle superfici.",
-                pastelBg: "bg-indigo-100 border-indigo-300 text-slate-900"
+                shortLabel: "8. Incastro",
+                title: "Incastro finale",
+                desc: "Il secondo listello scende perfettamente allineato sulle spine unendo i due pezzi a filo. Usa la Vista Raggi X per vedere l'interno.",
+                quizText: "Si uniscono i due pezzi di legno facendo scendere il secondo listello sulle spine fino a chiudere l'incastro.",
+                pastelBg: "bg-indigo-100 border-indigo-300"
             }
         ];
 
+        // 8 illustrazioni SVG vettoriali integrate direttamente nel codice HTML
+        const PHASE_SVGS = {
+            1: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="35,72 115,44 150,62 70,90" fill="#e3be8f" stroke="#a06c38" stroke-width="1.5"/>
+                    <polygon points="35,72 70,90 70,116 35,98" fill="#c99e6b" stroke="#8b5a2b" stroke-width="1.2"/>
+                    <polygon points="70,90 150,62 150,88 70,116" fill="#d4aa78" stroke="#8b5a2b" stroke-width="1.2"/>
+                    <line x1="35" y1="72" x2="110" y2="76" stroke="#0f172a" stroke-width="2"/>
+                    <line x1="70" y1="90" x2="75" y2="58" stroke="#0f172a" stroke-width="2"/>
+                    <line x1="75" y1="58" x2="150" y2="62" stroke="#0f172a" stroke-width="2"/>
+                    <line x1="110" y1="76" x2="115" y2="44" stroke="#0f172a" stroke-width="2"/>
+                    <g transform="translate(88, 60) rotate(-25)">
+                        <rect x="-4" y="-44" width="8" height="36" fill="#eab308" stroke="#854d0e" stroke-width="1"/>
+                        <polygon points="-4,-8 4,-8 0,0" fill="#fde68a"/>
+                        <polygon points="-1.5,-3 1.5,-3 0,0" fill="#0f172a"/>
+                    </g>
+                </svg>`,
+            2: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="40,70 115,44 148,60 73,86" fill="#e3be8f"/>
+                    <polygon points="40,70 73,86 73,115 40,99" fill="#c99e6b"/>
+                    <polygon points="73,86 148,60 148,89 73,115" fill="#d4aa78"/>
+                    <polygon points="34,56 112,28 154,48 76,76" fill="#3b82f6" stroke="#1d4ed8" stroke-width="1.2"/>
+                    <polygon points="34,56 76,76 76,94 34,74" fill="#2563eb" stroke="#1d4ed8" stroke-width="1.2"/>
+                    <polygon points="76,76 154,48 154,66 76,94" fill="#1d4ed8" stroke="#1e40af" stroke-width="1.2"/>
+                    <ellipse cx="78" cy="56" rx="10" ry="5.5" fill="#0f172a" stroke="#cbd5e1" stroke-width="3"/>
+                    <ellipse cx="114" cy="43" rx="10" ry="5.5" fill="#0f172a" stroke="#cbd5e1" stroke-width="3"/>
+                </svg>`,
+            3: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="40,74 115,48 148,64 73,90" fill="#e3be8f"/>
+                    <polygon points="40,74 73,90 73,116 40,100" fill="#c99e6b"/>
+                    <polygon points="73,90 148,64 148,90 73,116" fill="#d4aa78"/>
+                    <polygon points="34,60 112,32 154,52 76,80" fill="#3b82f6" fill-opacity="0.72" stroke="#93c5fd" stroke-width="1"/>
+                    <polygon points="34,60 76,80 76,96 34,76" fill="#2563eb" fill-opacity="0.72"/>
+                    <polygon points="76,80 154,52 154,68 76,96" fill="#1d4ed8" fill-opacity="0.72"/>
+                    <ellipse cx="78" cy="60" rx="9" ry="5" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.5"/>
+                    <ellipse cx="114" cy="47" rx="9" ry="5" fill="#0f172a" stroke="#cbd5e1" stroke-width="2.5"/>
+                    <rect x="64" y="62" width="5" height="2" fill="#fde68a" transform="rotate(20 66 63)"/>
+                    <rect x="85" y="65" width="6" height="2.2" fill="#fde68a" transform="rotate(-15 88 66)"/>
+                    <rect x="70" y="67" width="4" height="2" fill="#fef08a" transform="rotate(35 72 68)"/>
+                    <rect x="82" y="55" width="5" height="2" fill="#fef08a" transform="rotate(-30 84 56)"/>
+                    <rect x="73" y="8" width="10" height="44" fill="#cbd5e1" stroke="#475569" stroke-width="1"/>
+                    <path d="M73,16 L83,22 M73,26 L83,32 M73,36 L83,42 M73,46 L83,52" stroke="#334155" stroke-width="2.5"/>
+                    <polygon points="73,52 83,52 78,61" fill="#e2e8f0"/>
+                </svg>`,
+            4: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="36,68 114,40 150,58 72,86" fill="#e3be8f" stroke="#a06c38" stroke-width="1.2"/>
+                    <polygon points="36,68 72,86 72,116 36,98" fill="#c99e6b"/>
+                    <polygon points="72,86 150,58 150,88 72,116" fill="#d4aa78"/>
+                    <ellipse cx="76" cy="68" rx="11" ry="6" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
+                    <polygon points="70,67 82,67 76,53" fill="#e2e8f0" stroke="#475569" stroke-width="0.8"/>
+                    <ellipse cx="114" cy="54" rx="11" ry="6" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
+                    <polygon points="108,53 120,53 114,39" fill="#e2e8f0" stroke="#475569" stroke-width="0.8"/>
+                </svg>`,
+            5: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <!-- 1° listello orizzontale con marcatori in basso -->
+                    <polygon points="36,88 112,64 146,80 70,104" fill="#e3be8f" stroke="#a06c38" stroke-width="1"/>
+                    <polygon points="36,88 70,104 70,118 36,102" fill="#c99e6b"/>
+                    <polygon points="70,104 146,80 146,94 70,118" fill="#d4aa78"/>
+                    <ellipse cx="74" cy="86" rx="9" ry="4.5" fill="#334155"/>
+                    <polygon points="69,86 79,86 74,76" fill="#e2e8f0"/>
+                    <ellipse cx="110" cy="74" rx="9" ry="4.5" fill="#334155"/>
+                    <polygon points="105,74 115,74 110,64" fill="#e2e8f0"/>
+                    <!-- 2° listello ruotato di 90° verso l'alto per mostrare la testa marcata -->
+                    <polygon points="48,14 128,14 128,48 48,48" fill="#e3be8f" stroke="#8b5a2b" stroke-width="1.5"/>
+                    <polygon points="48,14 60,6 140,6 128,14" fill="#d4aa78" stroke="#8b5a2b" stroke-width="1"/>
+                    <polygon points="128,14 140,6 140,40 128,48" fill="#c99e6b" stroke="#8b5a2b" stroke-width="1"/>
+                    <!-- Due segni rossi concentrici ben visibili sulla faccia frontale -->
+                    <circle cx="70" cy="31" r="7" fill="none" stroke="#dc2626" stroke-width="2.2"/>
+                    <circle cx="70" cy="31" r="2.2" fill="#dc2626"/>
+                    <circle cx="106" cy="31" r="7" fill="none" stroke="#dc2626" stroke-width="2.2"/>
+                    <circle cx="106" cy="31" r="2.2" fill="#dc2626"/>
+                </svg>`,
+            6: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="118,68 158,54 174,64 134,78" fill="#e3be8f"/>
+                    <polygon points="118,68 134,78 134,114 118,104" fill="#c99e6b"/>
+                    <polygon points="134,78 174,64 174,100 134,114" fill="#d4aa78"/>
+                    <ellipse cx="137" cy="69" rx="5" ry="2.8" fill="#2b180a"/>
+                    <ellipse cx="154" cy="63" rx="5" ry="2.8" fill="#2b180a"/>
+                    <polygon points="16,74 80,52 108,66 44,88" fill="#e3be8f"/>
+                    <polygon points="16,74 44,88 44,115 16,101" fill="#c99e6b"/>
+                    <polygon points="44,88 108,66 108,93 44,115" fill="#d4aa78"/>
+                    <polygon points="12,58 78,34 112,50 46,74" fill="#3b82f6" stroke="#1d4ed8" stroke-width="1"/>
+                    <polygon points="12,58 46,74 46,88 12,72" fill="#2563eb"/>
+                    <polygon points="46,74 112,50 112,64 46,88" fill="#1d4ed8"/>
+                    <ellipse cx="48" cy="57" rx="7" ry="3.8" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/>
+                    <ellipse cx="78" cy="46" rx="7" ry="3.8" fill="#0f172a" stroke="#cbd5e1" stroke-width="2"/>
+                    <rect x="44" y="12" width="8" height="32" fill="#cbd5e1"/>
+                    <path d="M44,18 L52,23 M44,26 L52,31 M44,34 L52,39" stroke="#334155" stroke-width="2"/>
+                    <polygon points="44,44 52,44 48,51" fill="#e2e8f0"/>
+                </svg>`,
+            7: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="36,78 114,50 150,68 72,96" fill="#e3be8f"/>
+                    <polygon points="36,78 72,96 72,118 36,100" fill="#c99e6b"/>
+                    <polygon points="72,96 150,68 150,90 72,118" fill="#d4aa78"/>
+                    <ellipse cx="74" cy="76" rx="13" ry="6" fill="#ffffff"/>
+                    <ellipse cx="114" cy="62" rx="13" ry="6" fill="#ffffff"/>
+                    <rect x="64" y="34" width="20" height="42" rx="3" fill="#b47b44" stroke="#78350f" stroke-width="1"/>
+                    <path d="M68,36 V75 M72,36 V75 M76,36 V75 M80,36 V75" stroke="#78350f" stroke-width="1.4"/>
+                    <ellipse cx="74" cy="34" rx="10" ry="4" fill="#d4a373"/>
+                    <rect x="104" y="20" width="20" height="42" rx="3" fill="#b47b44" stroke="#78350f" stroke-width="1"/>
+                    <path d="M108,22 V61 M112,22 V61 M116,22 V61 M120,22 V61" stroke="#78350f" stroke-width="1.4"/>
+                    <ellipse cx="114" cy="20" rx="10" ry="4" fill="#d4a373"/>
+                </svg>`,
+            8: `<svg viewBox="0 0 180 120" class="w-full h-full">
+                    <rect x="0" y="0" width="180" height="120" fill="#1e293b" rx="8"/>
+                    <polygon points="36,80 114,52 150,70 72,98" fill="#e3be8f"/>
+                    <polygon points="36,80 72,98 72,118 36,100" fill="#c99e6b"/>
+                    <polygon points="72,98 150,70 150,90 72,118" fill="#d4aa78"/>
+                    <ellipse cx="74" cy="78" rx="11" ry="4.5" fill="#ffffff"/>
+                    <ellipse cx="114" cy="64" rx="11" ry="4.5" fill="#ffffff"/>
+                    <rect x="65" y="48" width="18" height="30" fill="#b47b44"/>
+                    <path d="M69,48 V78 M74,48 V78 M79,48 V78" stroke="#78350f" stroke-width="1.4"/>
+                    <rect x="105" y="34" width="18" height="30" fill="#b47b44"/>
+                    <path d="M109,34 V64 M114,34 V64 M119,34 V64" stroke="#78350f" stroke-width="1.4"/>
+                    <polygon points="36,24 114,-4 150,14 72,42" fill="#e3be8f"/>
+                    <polygon points="36,24 72,42 72,62 36,44" fill="#c99e6b" stroke="#8b5a2b" stroke-width="1"/>
+                    <polygon points="72,42 150,14 150,34 72,62" fill="#d4aa78" stroke="#8b5a2b" stroke-width="1"/>
+                    <path d="M22,40 V62 M18,57 L22,63 L26,57" stroke="#34d399" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                    <path d="M160,26 V48 M156,43 L160,49 L164,43" stroke="#34d399" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                </svg>`
+        };
+
         // =========================================================================
-        // LOGICA QUIZ A ORDINAMENTO (DRAG & DROP + SCAMBIO AL TOCCO)
+        // 2. LOGICA DEL QUIZ DI ORDINAMENTO
         // =========================================================================
         let currentOrder = [];
         let selectedTouchIndex = null;
         let draggedIndex = null;
+        let quizMode = 'text'; // 'text' | 'image'
+        let validationState = null; // null | array di boolean
 
         function shuffleArray(arr) {
             const copy = [...arr];
@@ -249,77 +373,115 @@
                 const j = Math.floor(Math.random() * (i + 1));
                 [copy[i], copy[j]] = [copy[j], copy[i]];
             }
-            // Evita che esca già ordinato al 100%
+            // Evita di partire già nell'ordine corretto
             if (copy.every((item, idx) => item.id === idx + 1)) {
                 [copy[0], copy[1]] = [copy[1], copy[0]];
             }
             return copy;
         }
 
-        function renderQuizGrid(validationResult = null) {
+        function swapItems(idxA, idxB) {
+            if (idxA === idxB || idxA === null || idxB === null) return;
+            [currentOrder[idxA], currentOrder[idxB]] = [currentOrder[idxB], currentOrder[idxA]];
+            validationState = null;
+            selectedTouchIndex = null;
+            hideFeedback();
+            renderQuizGrid();
+        }
+
+        function hideFeedback() {
+            const fb = document.getElementById('quiz-feedback');
+            fb.classList.add('hidden');
+        }
+
+        function showFeedback(message, isSuccess) {
+            const fb = document.getElementById('quiz-feedback');
+            fb.textContent = message;
+            fb.className = isSuccess
+                ? 'w-full max-w-2xl text-center px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                : 'w-full max-w-2xl text-center px-4 py-2.5 rounded-xl font-bold text-sm sm:text-base border bg-rose-500/20 border-rose-400 text-rose-200';
+        }
+
+        function renderQuizGrid() {
             const grid = document.getElementById('quiz-grid');
             grid.innerHTML = '';
 
             currentOrder.forEach((phase, index) => {
                 const card = document.createElement('div');
-                let statusBadge = '';
                 let extraClasses = '';
 
-                if (validationResult) {
-                    if (validationResult[index]) {
-                        extraClasses = ' ring-4 ring-emerald-500';
-                        statusBadge = '<span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-bold">✓ Corretta</span>';
-                    } else {
-                        extraClasses = ' ring-4 ring-rose-500';
-                        statusBadge = '<span class="px-2 py-0.5 rounded-md bg-rose-600 text-white text-xs font-bold">✕ Fuori posto</span>';
-                    }
-                }
-
                 if (selectedTouchIndex === index) {
-                    extraClasses += ' selected-swap';
+                    extraClasses += ' selected-touch';
+                }
+                if (validationState) {
+                    if (validationState[index]) {
+                        extraClasses += ' ring-4 ring-emerald-500 border-emerald-600';
+                    } else {
+                        extraClasses += ' ring-4 ring-rose-500 border-rose-600';
+                    }
                 }
 
                 card.className = `quiz-card min-w-[200px] min-h-[185px] sm:min-h-[210px] rounded-2xl border-2 p-3.5 flex flex-col justify-between shadow-md cursor-pointer ${phase.pastelBg} ${extraClasses}`;
                 card.draggable = true;
                 card.dataset.index = index;
 
+                const bodyContent = (quizMode === 'image')
+                    ? `<div class="w-full h-36 sm:h-40 rounded-xl overflow-hidden bg-slate-900 border border-slate-900/20 my-auto flex items-center justify-center shadow-inner">
+                           ${PHASE_SVGS[phase.id]}
+                       </div>`
+                    : `<p class="text-[16.5px] sm:text-[18px] leading-snug font-semibold text-slate-900 my-auto py-2">
+                           ${phase.quizText}
+                       </p>`;
+
+                const badgeStatus = validationState
+                    ? (validationState[index]
+                        ? `<span class="text-xs font-extrabold text-emerald-800 bg-emerald-200 px-2 py-0.5 rounded-full">✓ OK</span>`
+                        : `<span class="text-xs font-extrabold text-rose-800 bg-rose-200 px-2 py-0.5 rounded-full">✕</span>`)
+                    : `<span class="text-[11px] font-semibold text-slate-600/80">⠿</span>`;
+
                 card.innerHTML = `
-                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-900/15">
-                        <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-slate-900 text-white font-extrabold text-sm">
-                            ${index + 1}
+                    <div class="flex items-center justify-between border-b border-slate-900/15 pb-1.5 mb-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                            Pos. ${index + 1}
                         </span>
-                        <div class="flex items-center gap-1">
-                            ${statusBadge}
-                            <span class="text-slate-600 text-xs font-bold px-1.5 py-0.5 rounded bg-white/60">⋮⋮</span>
-                        </div>
+                        ${badgeStatus}
                     </div>
-                    <p class="text-[16.5px] sm:text-[18px] leading-snug font-semibold text-slate-900 my-auto py-2">
-                        ${phase.quizText}
-                    </p>
-                    <div class="flex items-center justify-between pt-1 text-xs font-semibold text-slate-700/80">
-                        <span>${selectedTouchIndex === index ? 'Tocca un altro box...' : 'Tocca o trascina'}</span>
-                        <div class="flex gap-1">
-                            <button type="button" class="move-left px-2 py-1 rounded bg-white/75 hover:bg-white text-slate-900 font-bold" title="Sposta prima">◀</button>
-                            <button type="button" class="move-right px-2 py-1 rounded bg-white/75 hover:bg-white text-slate-900 font-bold" title="Sposta dopo">▶</button>
-                        </div>
+                    ${bodyContent}
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-900/10 text-[11px] font-semibold text-slate-700">
+                        <span>Trascina o tocca</span>
+                        <span class="opacity-70">${index + 1}/8</span>
                     </div>
                 `;
 
-                // Pulsanti rapidi ◀ / ▶
-                card.querySelector('.move-left').addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (index > 0) {
-                        swapCards(index, index - 1);
+                // Drag & Drop (desktop)
+                card.addEventListener('dragstart', (e) => {
+                    draggedIndex = index;
+                    card.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                    document.querySelectorAll('.quiz-card').forEach(el => el.classList.remove('drag-over'));
+                    draggedIndex = null;
+                });
+                card.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    if (draggedIndex !== null && draggedIndex !== index) {
+                        card.classList.add('drag-over');
                     }
                 });
-                card.querySelector('.move-right').addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (index < currentOrder.length - 1) {
-                        swapCards(index, index + 1);
+                card.addEventListener('dragleave', () => {
+                    card.classList.remove('drag-over');
+                });
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    card.classList.remove('drag-over');
+                    if (draggedIndex !== null && draggedIndex !== index) {
+                        swapItems(draggedIndex, index);
                     }
                 });
 
-                // Scambio al tocco / click
+                // Scambio al tocco/clic (touch & mouse)
                 card.addEventListener('click', () => {
                     if (selectedTouchIndex === null) {
                         selectedTouchIndex = index;
@@ -328,34 +490,7 @@
                         selectedTouchIndex = null;
                         renderQuizGrid();
                     } else {
-                        const from = selectedTouchIndex;
-                        selectedTouchIndex = null;
-                        swapCards(from, index);
-                    }
-                });
-
-                // Drag & Drop HTML5
-                card.addEventListener('dragstart', (e) => {
-                    draggedIndex = index;
-                    card.classList.add('dragging');
-                    e.dataTransfer.effectAllowed = 'move';
-                });
-
-                card.addEventListener('dragend', () => {
-                    card.classList.remove('dragging');
-                    draggedIndex = null;
-                });
-
-                card.addEventListener('dragover', (e) => {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                });
-
-                card.addEventListener('drop', (e) => {
-                    e.preventDefault();
-                    if (draggedIndex !== null && draggedIndex !== index) {
-                        selectedTouchIndex = null;
-                        swapCards(draggedIndex, index);
+                        swapItems(selectedTouchIndex, index);
                     }
                 });
 
@@ -363,47 +498,79 @@
             });
         }
 
-        function swapCards(idxA, idxB) {
-            [currentOrder[idxA], currentOrder[idxB]] = [currentOrder[idxB], currentOrder[idxA]];
-            renderQuizGrid();
-        }
-
+        // Eventi pulsanti quiz
         document.getElementById('btn-shuffle').addEventListener('click', () => {
-            selectedTouchIndex = null;
             currentOrder = shuffleArray(PHASES);
-            document.getElementById('quiz-feedback').innerHTML = 'Sequenza mescolata. Riordina le fasi e premi <strong>Verifica</strong>.';
+            validationState = null;
+            selectedTouchIndex = null;
+            hideFeedback();
+            renderQuizGrid();
+        });
+
+        const btnModeText = document.getElementById('btn-mode-text');
+        const btnModeImg = document.getElementById('btn-mode-img');
+
+        btnModeText.addEventListener('click', () => {
+            if (quizMode === 'text') return;
+            quizMode = 'text';
+            currentOrder = shuffleArray(PHASES);
+            validationState = null;
+            selectedTouchIndex = null;
+            hideFeedback();
+            btnModeText.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-400 bg-amber-500/20 text-amber-200 transition cursor-pointer';
+            btnModeImg.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer';
+            renderQuizGrid();
+        });
+
+        btnModeImg.addEventListener('click', () => {
+            if (quizMode === 'image') return;
+            quizMode = 'image';
+            currentOrder = shuffleArray(PHASES);
+            validationState = null;
+            selectedTouchIndex = null;
+            hideFeedback();
+            btnModeImg.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-amber-400 bg-amber-500/20 text-amber-200 transition cursor-pointer';
+            btnModeText.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold border border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700 transition cursor-pointer';
             renderQuizGrid();
         });
 
         document.getElementById('btn-verify').addEventListener('click', () => {
-            selectedTouchIndex = null;
-            const results = currentOrder.map((phase, idx) => phase.id === idx + 1);
-            const correctCount = results.filter(Boolean).length;
-            const feedbackEl = document.getElementById('quiz-feedback');
-
-            renderQuizGrid(results);
+            validationState = currentOrder.map((p, idx) => p.id === idx + 1);
+            const correctCount = validationState.filter(Boolean).length;
+            renderQuizGrid();
 
             if (correctCount === PHASES.length) {
-                feedbackEl.innerHTML = '<span class="text-emerald-400 font-bold">Ottimo lavoro! Tutte le 8 fasi sono nell\'ordine corretto. Avvio dell\'animazione 3D...</span>';
+                showFeedback('Perfetto! Tutte e 8 le fasi sono in ordine corretto. Avvio animazione 3D...', true);
                 setTimeout(() => {
                     document.getElementById('quiz-screen').classList.add('hidden');
-                    document.getElementById('app-screen').classList.remove('hidden');
-                    initThreeScene();
-                }, 850);
+                    document.getElementById('app-3d').classList.remove('hidden');
+                    if (!threeInitialized) {
+                        initThreeScene();
+                        threeInitialized = true;
+                    } else {
+                        onWindowResize();
+                    }
+                    setPhase(1);
+                }, 950);
             } else {
-                feedbackEl.innerHTML = `<span class="text-rose-400 font-bold">Hai posizionato correttamente ${correctCount} fasi su 8.</span> <span class="text-slate-300">Correggi i riquadri bordati in rosso e riprova!</span>`;
+                showFeedback(`Hai posizionato correttamente ${correctCount} fasi su 8. Correggi i riquadri evidenziati in rosso e riprova!`, false);
             }
         });
 
-        // Avvio iniziale del quiz
+        document.getElementById('btn-back-quiz').addEventListener('click', () => {
+            document.getElementById('app-3d').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+        });
+
+        // Inizializza quiz
         currentOrder = shuffleArray(PHASES);
         renderQuizGrid();
 
         // =========================================================================
-        // MOTORE 3D THREE.JS (ISOMETRICO CON CONTROLLO CAMERA E 8 FASI)
+        // 3. MOTORE 3D THREE.JS (SOSTITUITO CON LA VERSIONE CARICATA DALL'UTENTE)
         // =========================================================================
+        let threeInitialized = false;
         let scene, camera, renderer;
-        let isSceneInitialized = false;
         let currentPhase = 1;
         let phaseStartTime = 0;
         let isXray = false;
@@ -441,21 +608,16 @@
         let isPanningCam = false;
         let prevPointer = { x: 0, y: 0 };
 
-        /**
-         * Genera una texture procedurale realistica delle venature del legno
-         */
         function createWoodTexture(isEndGrain = false) {
             const canvas = document.createElement('canvas');
             canvas.width = 512;
             canvas.height = 512;
             const ctx = canvas.getContext('2d');
 
-            // Base calda del legno chiaro
             ctx.fillStyle = isEndGrain ? '#deb887' : '#e3be8f';
             ctx.fillRect(0, 0, 512, 512);
 
             if (isEndGrain) {
-                // Anelli di crescita sulla testa del listello
                 const cx = 256;
                 const cy = 620;
                 for (let r = 80; r < 680; r += 11) {
@@ -472,7 +634,6 @@
                     ctx.stroke();
                 }
             } else {
-                // Venature longitudinali
                 for (let x = 0; x < 512; x += 3) {
                     const wave = Math.sin(x * 0.045) * 10;
                     ctx.beginPath();
@@ -497,24 +658,23 @@
         }
 
         function initThreeScene() {
-            if (isSceneInitialized) return;
-            isSceneInitialized = true;
-
             const container = document.getElementById('canvas-container');
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x0f172a);
 
-            camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 200);
+            const width = container.clientWidth || window.innerWidth;
+            const height = container.clientHeight || window.innerHeight;
+
+            camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 200);
             updateCameraPosition();
 
             renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setSize(width, height);
             renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFSoftShadowMap;
             container.appendChild(renderer.domElement);
 
-            // Luci
             const ambientLight = new THREE.AmbientLight(0xffffff, 0.62);
             scene.add(ambientLight);
 
@@ -536,7 +696,6 @@
             fillLight.position.set(-12, 8, -10);
             scene.add(fillLight);
 
-            // Piano banco da lavoro e griglia millimetrata
             const benchGeo = new THREE.PlaneGeometry(42, 42);
             const benchMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
             const bench = new THREE.Mesh(benchGeo, benchMat);
@@ -551,6 +710,43 @@
             buildSceneObjects();
             buildStepsButtons();
             setupCameraControls(container);
+
+            // Pulsante Vista Raggi X
+            document.getElementById('btn-xray').addEventListener('click', () => {
+                isXray = !isXray;
+                document.getElementById('btn-xray').textContent = isXray
+                    ? '👁️ Vista Raggi X: ON'
+                    : '👁️ Vista Raggi X: OFF';
+                document.getElementById('btn-xray').className = isXray
+                    ? 'px-3.5 py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 backdrop-blur-md border border-sky-400 text-sky-200 text-xs sm:text-sm font-bold shadow-lg transition cursor-pointer'
+                    : 'px-3.5 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-600 text-slate-100 text-xs sm:text-sm font-bold shadow-lg transition cursor-pointer';
+
+                const woodOpacity = isXray ? 0.34 : 1.0;
+                const jigOpacity = isXray ? 0.30 : 1.0;
+
+                piece1Materials.forEach(m => {
+                    m.opacity = woodOpacity;
+                    m.depthWrite = !isXray;
+                });
+                piece2Materials.forEach(m => {
+                    m.opacity = woodOpacity;
+                    m.depthWrite = !isXray;
+                });
+                jigMaterials.forEach(m => {
+                    m.opacity = jigOpacity;
+                    m.depthWrite = !isXray;
+                });
+            });
+
+            document.getElementById('btn-reset-cam').addEventListener('click', () => {
+                camSpherical = {
+                    radius: 17.5,
+                    theta: Math.PI / 4,
+                    phi: Math.PI / 3.1,
+                    target: new THREE.Vector3(0, 3.2, 0)
+                };
+                updateCameraPosition();
+            });
 
             window.addEventListener('resize', onWindowResize);
             setPhase(1);
@@ -576,7 +772,6 @@
                     transparent: true,
                     opacity: 1.0
                 });
-                // Ordine facce BoxGeometry: +X, -X, +Y (testa), -Y (base), +Z, -Z
                 return [sideMat, sideMat.clone(), endMat, endMat.clone(), sideMat.clone(), sideMat.clone()];
             }
 
@@ -704,7 +899,6 @@
             // 3. LE DUE X TRACCIATE DAI VERTICI AI PUNTI MEDI DEI LATI LUNGHI
             xLinesGroup = new THREE.Group();
             const lineMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
-            // Diagonali dai 4 vertici (±2, ±1) ai punti medi dei lati lunghi (0, ±1)
             const diagonals = [
                 { start: new THREE.Vector3(-2.0, PIECE_H + 0.015, -1.0), end: new THREE.Vector3(0.0, PIECE_H + 0.015, 1.0) },
                 { start: new THREE.Vector3(-2.0, PIECE_H + 0.015,  1.0), end: new THREE.Vector3(0.0, PIECE_H + 0.015, -1.0) },
@@ -718,7 +912,6 @@
                 const angle = Math.atan2(dir.x, dir.z);
 
                 const geo = new THREE.BoxGeometry(0.055, 0.012, 1.0);
-                // Sposta il pivot all'estremità iniziale (z = 0..1)
                 geo.translate(0, 0, 0.5);
                 const mesh = new THREE.Mesh(geo, lineMat);
                 mesh.position.copy(diag.start);
@@ -773,12 +966,10 @@
             });
             jigMaterials = [jigBodyMat, jigBushingMat];
 
-            // Blocco superiore guida-punta
             const topBlock = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.1, 2.5), jigBodyMat);
             topBlock.position.y = 0.55;
             topBlock.castShadow = true;
 
-            // Guance laterali di autocentraggio che abbracciano il listello da 2 cm
             const cheekFront = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 0.25), jigBodyMat);
             cheekFront.position.set(0, -0.45, PIECE_D / 2 + 0.125);
             const cheekBack = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.5, 0.25), jigBodyMat);
@@ -786,7 +977,6 @@
 
             jigGroup.add(topBlock, cheekFront, cheekBack);
 
-            // Due boccole di acciaio temprato a X = -1 e X = +1
             [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
                 const bushing = new THREE.Mesh(
                     new THREE.CylinderGeometry(HOLE_RADIUS + 0.16, HOLE_RADIUS + 0.16, 1.16, 24),
@@ -804,7 +994,7 @@
             jigGroup.visible = false;
             scene.add(jigGroup);
 
-            // 5. PUNTA ELICOIDALE DA LEGNO (Brad-Point con doppia elica, speroni laterali e punta centrale appuntita)
+            // 5. PUNTA ELICOIDALE DA LEGNO (Brad-Point)
             drillBitGroup = new THREE.Group();
             const bitSteel = new THREE.MeshStandardMaterial({
                 color: 0xdbeafe,
@@ -817,14 +1007,12 @@
                 roughness: 0.35
             });
 
-            // Codolo superiore liscio
             const bitShank = new THREE.Mesh(
                 new THREE.CylinderGeometry(HOLE_RADIUS * 0.92, HOLE_RADIUS * 0.92, 1.4, 24),
                 bitSteel
             );
             bitShank.position.y = 3.0;
 
-            // Corpo elicoidale con doppia spirale pronunciata (taglienti + gola elicoidale)
             const fluteLength = 2.3;
             const bitCore = new THREE.Mesh(
                 new THREE.CylinderGeometry(HOLE_RADIUS * 0.68, HOLE_RADIUS * 0.68, fluteLength, 20),
@@ -838,7 +1026,6 @@
                 const yPos = 0.06 + t * (fluteLength - 0.1);
                 const angle = t * Math.PI * 5.5;
 
-                // Due taglienti elicoidali opposti (180°)
                 [0, Math.PI].forEach(offset => {
                     const land = new THREE.Mesh(
                         new THREE.BoxGeometry(HOLE_RADIUS * 0.42, 0.11, HOLE_RADIUS * 0.56),
@@ -852,7 +1039,6 @@
                 });
             }
 
-            // Speroni incisori laterali sulla testa di taglio
             [-1, 1].forEach(side => {
                 const spur = new THREE.Mesh(
                     new THREE.ConeGeometry(0.055, 0.16, 8),
@@ -863,14 +1049,12 @@
                 drillBitGroup.add(spur);
             });
 
-            // Spalla conica della testa
             const tipShoulder = new THREE.Mesh(
                 new THREE.CylinderGeometry(HOLE_RADIUS * 0.92, HOLE_RADIUS * 0.36, 0.12, 20),
                 bitSteel
             );
             tipShoulder.position.y = 0.02;
 
-            // Lunga punta centrale di centraggio appuntita (Brad-Point)
             const bradPoint = new THREE.Mesh(
                 new THREE.ConeGeometry(0.11, 0.42, 16),
                 bitSteel
@@ -882,7 +1066,7 @@
             drillBitGroup.visible = false;
             scene.add(drillBitGroup);
 
-            // 6. SPINE IN LEGNO SCANALATE (ZIGRINATE) Ø 8 × 30 mm (3.0 cm) CON ESTREMITÀ SMUSSATE
+            // 6. SPINE IN LEGNO SCANALATE (ZIGRINATE) Ø 8 × 30 mm (3.0 cm)
             dowelsGroup = new THREE.Group();
             const dowelMat = new THREE.MeshStandardMaterial({ color: 0xc28e5c, roughness: 0.68 });
             const grooveMat = new THREE.MeshStandardMaterial({ color: 0x85552c, roughness: 0.85 });
@@ -891,14 +1075,12 @@
             [-HOLE_OFFSET_X, HOLE_OFFSET_X].forEach(hx => {
                 const singleDowel = new THREE.Group();
 
-                // Corpo centrale della spina
                 const dowelBody = new THREE.Mesh(
                     new THREE.CylinderGeometry(HOLE_RADIUS * 0.94, HOLE_RADIUS * 0.94, 2.76, 24),
                     dowelMat
                 );
                 singleDowel.add(dowelBody);
 
-                // Estremità superiore e inferiore smussate per facilitare l'imbocco
                 const topChamfer = new THREE.Mesh(
                     new THREE.CylinderGeometry(HOLE_RADIUS * 0.72, HOLE_RADIUS * 0.94, 0.12, 24),
                     bevelMat
@@ -912,7 +1094,6 @@
                 bottomChamfer.position.y = -1.44;
                 singleDowel.add(topChamfer, bottomChamfer);
 
-                // Scanalature longitudinali (zigrinatura per la distribuzione della colla)
                 const numGrooves = 14;
                 for (let g = 0; g < numGrooves; g++) {
                     const theta = (g / numGrooves) * Math.PI * 2;
@@ -971,16 +1152,16 @@
         }
 
         function buildStepsButtons() {
-            const bar = document.getElementById('steps-bar');
-            bar.innerHTML = '';
-            PHASES.forEach(phase => {
+            const btnBar = document.getElementById('phase-buttons');
+            btnBar.innerHTML = '';
+            PHASES.forEach(p => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                btn.className = 'step-btn px-2.5 py-2 rounded-xl border border-slate-700 bg-slate-800/85 text-slate-200 text-xs font-semibold text-center cursor-pointer truncate';
-                btn.textContent = phase.shortTitle;
-                btn.dataset.phase = phase.id;
-                btn.addEventListener('click', () => setPhase(phase.id));
-                bar.appendChild(btn);
+                btn.id = `btn-phase-${p.id}`;
+                btn.textContent = p.shortLabel;
+                btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+                btn.addEventListener('click', () => setPhase(p.id));
+                btnBar.appendChild(btn);
             });
         }
 
@@ -988,16 +1169,21 @@
             currentPhase = phaseId;
             phaseStartTime = performance.now();
 
-            const phaseData = PHASES.find(p => p.id === phaseId);
-            document.getElementById('phase-badge').textContent = `Fase ${phaseId} di ${PHASES.length}`;
-            document.getElementById('phase-title').textContent = phaseData.title;
-            document.getElementById('phase-desc').textContent = phaseData.desc;
+            const info = PHASES[phaseId - 1];
+            document.getElementById('phase-badge').textContent = `Fase ${phaseId} / 8`;
+            document.getElementById('phase-title').textContent = info.title;
+            document.getElementById('phase-desc').textContent = info.desc;
 
-            document.querySelectorAll('.step-btn').forEach(btn => {
-                btn.classList.toggle('active', Number(btn.dataset.phase) === phaseId);
+            PHASES.forEach(p => {
+                const btn = document.getElementById(`btn-phase-${p.id}`);
+                if (!btn) return;
+                if (p.id === phaseId) {
+                    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer bg-amber-500 text-slate-950 border border-amber-300 shadow';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700';
+                }
             });
 
-            // Reset stato visibilità prima dell'aggiornamento del frame
             piece1Group.position.set(0, 0, 0);
             piece1Group.rotation.set(0, 0, 0);
             piece2Group.visible = false;
@@ -1019,45 +1205,6 @@
             holes1Group.visible = (phaseId >= 4);
             holes2Group.visible = (phaseId >= 7);
         }
-
-        // Vista Raggi X su legno e dima
-        document.getElementById('btn-xray').addEventListener('click', () => {
-            isXray = !isXray;
-            const dot = document.getElementById('xray-dot');
-            dot.className = isXray
-                ? 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
-                : 'w-2.5 h-2.5 rounded-full bg-slate-400';
-
-            const woodOpacity = isXray ? 0.34 : 1.0;
-            const jigOpacity = isXray ? 0.30 : 1.0;
-
-            piece1Materials.forEach(m => {
-                m.opacity = woodOpacity;
-                m.depthWrite = !isXray;
-            });
-            piece2Materials.forEach(m => {
-                m.opacity = woodOpacity;
-                m.depthWrite = !isXray;
-            });
-            jigMaterials.forEach(m => {
-                m.opacity = jigOpacity;
-                m.depthWrite = !isXray;
-            });
-        });
-
-        document.getElementById('btn-reset-cam').addEventListener('click', () => {
-            camSpherical = {
-                radius: 17.5,
-                theta: Math.PI / 4,
-                phi: Math.PI / 3.1,
-                target: new THREE.Vector3(0, 3.2, 0)
-            };
-            updateCameraPosition();
-        });
-
-        document.getElementById('btn-replay-step').addEventListener('click', () => {
-            setPhase(currentPhase);
-        });
 
         function updateCameraPosition() {
             if (!camera) return;
@@ -1106,7 +1253,6 @@
                 updateCameraPosition();
             }, { passive: false });
 
-            // Touch orbit
             let lastTouchDist = null;
             dom.addEventListener('touchstart', (e) => {
                 if (e.touches.length === 1) {
@@ -1147,23 +1293,25 @@
         function onWindowResize() {
             if (!renderer || !camera) return;
             const container = document.getElementById('canvas-container');
-            camera.aspect = container.clientWidth / container.clientHeight;
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            camera.aspect = w / h;
             camera.updateProjectionMatrix();
-            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setSize(w, h);
         }
 
         function animate() {
             requestAnimationFrame(animate);
-            const elapsed = (performance.now() - phaseStartTime) / 1000;
-
-            updatePhaseAnimation(elapsed);
-            renderer.render(scene, camera);
+            if (!document.getElementById('app-3d').classList.contains('hidden')) {
+                const elapsed = (performance.now() - phaseStartTime) / 1000;
+                updatePhaseAnimation(elapsed);
+                renderer.render(scene, camera);
+            }
         }
 
         function updatePhaseAnimation(t) {
             switch (currentPhase) {
                 case 1: {
-                    // Tracciatura progressiva delle 4 diagonali delle due X dietro la punta della matita
                     const segDuration = 0.85;
                     const totalDuration = segDuration * 4;
                     const clamped = Math.min(t, totalDuration);
@@ -1188,7 +1336,6 @@
                 }
 
                 case 2: {
-                    // Discesa e posizionamento della dima di foratura sulla testa del 1° listello
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     jigGroup.visible = true;
                     const drop = Math.max(0, 2.6 - Math.min(1, t / 1.1) * 2.6);
@@ -1197,7 +1344,6 @@
                 }
 
                 case 3: {
-                    // Foratura del 1° listello: punta scende -> crea trucioli -> fori compaiono SOLO in risalita
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     jigGroup.visible = true;
                     jigGroup.position.set(0, PIECE_H, 0);
@@ -1206,7 +1352,6 @@
 
                     const holeCycle = 2.4;
                     if (t < holeCycle) {
-                        // Foro sinistro (X = -1)
                         const p = t / holeCycle;
                         const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
                         const yBit = PIECE_H + 1.4 - downP * 2.7;
@@ -1214,13 +1359,12 @@
 
                         chipsGroup1.visible = p > 0.25;
                         chipsGroup1.scale.setScalar(Math.min(1, p * 1.4));
-                        holes1Group.visible = p > 0.58; // Compaiono mentre la punta risale
+                        holes1Group.visible = p > 0.58;
                         holes1Group.children[0].visible = true;
                         holes1Group.children[1].visible = true;
                         holes1Group.children[2].visible = false;
                         holes1Group.children[3].visible = false;
                     } else if (t < holeCycle * 2) {
-                        // Foro destro (X = +1)
                         const p = (t - holeCycle) / holeCycle;
                         const downP = p < 0.55 ? p / 0.55 : 1 - (p - 0.55) / 0.45;
                         const yBit = PIECE_H + 1.4 - downP * 2.7;
@@ -1243,7 +1387,6 @@
                 }
 
                 case 4: {
-                    // Rimozione dima e inserimento dei due marcatori nei fori del 1° listello
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     holes1Group.visible = true;
                     holes1Group.children.forEach(c => c.visible = true);
@@ -1256,7 +1399,6 @@
                 }
 
                 case 5: {
-                    // Accostamento del 2° listello sui marcatori e ribaltamento per mostrare i centri impressi
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     holes1Group.visible = true;
                     markersGroup.visible = true;
@@ -1264,16 +1406,13 @@
                     piece2Group.visible = true;
 
                     if (t < 1.1) {
-                        // Discesa a contatto
                         const p = t / 1.1;
                         piece2Group.position.set(0, PIECE_H + 2.6 - p * 2.34, 0);
                         centerMarks2Group.visible = false;
                     } else if (t < 2.1) {
-                        // Pressione sui marcatori
                         piece2Group.position.set(0, PIECE_H + 0.26, 0);
                         centerMarks2Group.visible = true;
                     } else {
-                        // Sollevamento e rotazione per mostrare i due punti incisi sulla superficie
                         const p = Math.min(1, (t - 2.1) / 1.1);
                         piece2Group.position.set(0, PIECE_H + 0.26 + p * 2.5, 0);
                         piece2Group.rotation.x = p * 0.55;
@@ -1283,16 +1422,13 @@
                 }
 
                 case 6: {
-                    // Spostamento laterale del 1° listello; 2° listello al centro per dima e foratura
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     holes1Group.visible = true;
                     piece2Group.visible = true;
                     centerMarks2Group.visible = true;
 
                     const moveP = Math.min(1, t / 0.9);
-                    // Il primo pezzo si sposta lateralmente a sinistra (-5.6 cm) per non sovrapporsi
                     piece1Group.position.set(-5.6 * moveP, 0, 0);
-                    // Il secondo pezzo scende al centro (0, 0, 0) e si capovolge con la superficie segnata verso l'alto
                     piece2Group.position.set(0, (1 - moveP) * 3.0, 0);
                     piece2Group.rotation.z = moveP * Math.PI;
                     piece2Group.position.y += moveP * PIECE_H;
@@ -1336,7 +1472,6 @@
                 }
 
                 case 7: {
-                    // Inserimento delle spine di legno zigrinate con colla vinilica nel 1° listello
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     holes1Group.visible = true;
                     holes1Group.children.forEach(c => c.visible = true);
@@ -1344,14 +1479,12 @@
                     dowelsGroup.visible = true;
 
                     const p = Math.min(1, t / 1.2);
-                    // La spina è lunga 3.0 cm: 1.5 cm entra nel 1° listello, 1.5 cm sporge sopra
                     const yDowel = PIECE_H + (1 - p) * 2.4;
                     dowelsGroup.position.set(0, yDowel, 0);
                     break;
                 }
 
                 case 8: {
-                    // Incastro definitivo dei due listelli lungo le spine con colla vinilica
                     xLineMeshes.forEach(l => l.scale.z = l.userData.fullLen);
                     holes1Group.visible = true;
                     holes1Group.children.forEach(c => c.visible = true);
